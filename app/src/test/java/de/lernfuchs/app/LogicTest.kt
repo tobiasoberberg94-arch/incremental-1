@@ -7,6 +7,7 @@ import de.lernfuchs.app.data.Exam
 import de.lernfuchs.app.data.Logic
 import de.lernfuchs.app.data.QuizAnswer
 import de.lernfuchs.app.data.QuizQuestion
+import de.lernfuchs.app.data.ReportLogic
 import de.lernfuchs.app.data.Review
 import de.lernfuchs.app.data.Settings
 import de.lernfuchs.app.data.Store
@@ -180,6 +181,26 @@ class LogicTest {
         val file = tmp.newFile("state.json").apply { writeText("{kaputt") }
         assertEquals(AppState(), Store(file).state.value)
         assertTrue(tmp.root.resolve("state.corrupt.json").exists())
+    }
+
+    @Test fun `daily report lists practice, stumbling blocks and the next exam`() {
+        assertTrue("noch nicht gelernt" in ReportLogic.daily(AppState(), monday))
+        val state = AppState(
+            profile = de.lernfuchs.app.data.Profile("Julian", onboarded = true),
+            cards = listOf(card("a"), card("b", "Mathematik")),
+            reviews = listOf(
+                Review(monday.toString(), "a", "Englisch", false), Review(monday.toString(), "a", "Englisch", true),
+                Review(monday.toString(), "b", "Mathematik", true), Review(saturday.toString(), "b", "Mathematik", false),
+            ),
+            quizAnswers = listOf(QuizAnswer(monday.toString(), "q", 0, false)),
+            exams = listOf(Exam("1", "Mathematik", "2026-12-04")),
+        )
+        val text = ReportLogic.daily(state, monday)
+        assertTrue(text, text.startsWith("Tagesbericht für Julian – Montag, 30.11."))
+        assertTrue(text, "2 Karten geübt, 66 % der Antworten gewusst." in text)
+        assertTrue(text, "Noch unsicher: front a (Englisch)" in text && "front b" !in text)
+        assertTrue(text, "Quiz des Tages: falsch" in text)
+        assertTrue(text, "Mathematik am 04.12. (in 4 Tagen)" in text)
     }
 
     @Test fun `pin hash is stable and differs per pin`() {

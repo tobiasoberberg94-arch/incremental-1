@@ -21,6 +21,8 @@ import de.lernfuchs.app.ai.TaskGrade
 import de.lernfuchs.app.ai.Tutor
 import de.lernfuchs.app.ai.TutorException
 import de.lernfuchs.app.data.AppState
+import de.lernfuchs.app.data.Card
+import de.lernfuchs.app.data.QuizQuestion
 import de.lernfuchs.app.data.Exam
 import de.lernfuchs.app.data.MockExam
 import de.lernfuchs.app.data.Profile
@@ -181,6 +183,46 @@ class AppFlowTest {
         rule.onNodeWithTag("pin").performTextInput("1111")
         rule.onNodeWithText("Öffnen").performClick()
         rule.onNodeWithText("Die PIN stimmt nicht.").assertIsDisplayed()
+    }
+
+    @Test fun `trial mode keeps practice and quiz out of the childs progress`() {
+        onboard()
+        app.store.update {
+            it.copy(
+                cards = listOf(Card("c", "Englisch", "bridge", "die Brücke", due = monday.toString())),
+                quiz = listOf(QuizQuestion("q", "Englisch", "Was heißt „bridge“?", listOf("Brücke", "Braut"), 0, "bridge = Brücke")),
+            )
+        }
+        rule.activityRule.scenario.onActivity { activity ->
+            androidx.lifecycle.ViewModelProvider(activity)[AppVm::class.java].trialMode = true
+        }
+        rule.onNodeWithText("Als Elternteil kannst du den Lernfuchs ausprobieren – das zählt nicht zu Julians Lernstand.").assertIsDisplayed()
+        rule.onNodeWithText("Braut").performScrollTo().performClick()
+        rule.onNodeWithText("❌ Richtig war: Brücke").assertIsDisplayed()
+        rule.onNodeWithText("Los geht's (1)").performScrollTo().performClick()
+        rule.onNodeWithText("Antwort zeigen").performClick()
+        rule.onNodeWithText("Gewusst").performClick()
+        rule.onNodeWithText("Geschafft!").assertIsDisplayed()
+        val state = app.store.state.value
+        assertTrue(state.reviews.isEmpty() && state.quizAnswers.isEmpty())
+        assertEquals(0, state.cards.single().reps)
+    }
+
+    @Test fun `parents can store curriculum topics that feed mock exams and read the daily report`() {
+        onboard()
+        app.store.update { it.copy(settings = it.settings.copy(parentPinHash = de.lernfuchs.app.data.Logic.hashPin("2468"))) }
+        rule.onNodeWithText("👪 Eltern").performScrollTo().performClick()
+        rule.onNodeWithTag("pin").performTextInput("2468")
+        rule.onNodeWithText("Öffnen").performClick()
+        rule.onNodeWithText("📖 Lehrplan hinterlegen (0 Fächer)").performScrollTo().performClick()
+        rule.onNodeWithTag("curriculum").performTextInput("Bruchrechnung, Zuordnungen")
+        rule.onNodeWithText("Speichern").performClick()
+        assertEquals("Bruchrechnung, Zuordnungen", app.store.state.value.curriculum["Mathematik"])
+        assertTrue("Lehrplan dieses Schuljahres: Bruchrechnung, Zuordnungen" in de.lernfuchs.app.ui.examTopics(app.store.state.value, "Mathematik", monday))
+
+        rule.activityRule.scenario.onActivity { it.onBackPressedDispatcher.onBackPressed() }
+        rule.onNodeWithText("📨 Tagesbericht ansehen und teilen").performScrollTo().performClick()
+        rule.onNodeWithText("Tagesbericht für Julian – Montag, 30.11.\nHeute wurde noch nicht gelernt.").assertIsDisplayed()
     }
 
     @Test fun `chat shows the tutors reply`() {
