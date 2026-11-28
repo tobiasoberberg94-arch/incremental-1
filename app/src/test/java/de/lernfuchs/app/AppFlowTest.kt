@@ -26,7 +26,9 @@ import de.lernfuchs.app.data.MockExam
 import de.lernfuchs.app.data.Profile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.FixMethodOrder
 import org.junit.Rule
+import org.junit.runners.MethodSorters
 import org.junit.rules.ExternalResource
 import org.junit.rules.TestRule
 import org.junit.runners.model.Statement
@@ -40,6 +42,7 @@ import java.time.LocalDate
 
 /** Klickt sich mit einer KI-Attrappe durch die echte Oberfläche. */
 @RunWith(RobolectricTestRunner::class)
+@FixMethodOrder(MethodSorters.NAME_ASCENDING)
 @Config(sdk = [35], qualifiers = "w411dp-h1600dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AppFlowTest {
