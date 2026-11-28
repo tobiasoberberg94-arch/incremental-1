@@ -79,9 +79,11 @@ fun Drums(vm: AppVm, state: AppState) {
     var inventingFor by remember { mutableStateOf<String?>(null) }
 
     val photoFile = remember { File(context.cacheDir, "camera").apply { mkdirs() }.resolve("noten.jpg") }
-    val photoUri = remember { FileProvider.getUriForFile(context, "${context.packageName}.files", photoFile) }
+    val photoUri = remember {
+        runCatching { FileProvider.getUriForFile(context, "${context.packageName}.files", photoFile) }.getOrNull()
+    }
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        if (ok) loadDownscaledJpeg(context, photoUri)?.let(photos::add)
+        if (ok && photoUri != null) loadDownscaledJpeg(context, photoUri)?.let(photos::add)
         photoFile.delete()
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(4)) { uris ->
@@ -175,7 +177,7 @@ fun Drums(vm: AppVm, state: AppState) {
             Muted("Fotografiere deine Schlagzeugnoten. Der Lernfuchs erklärt sie dir und macht daraus Übungen zum Anhören.")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(
-                    onClick = { runCatching { camera.launch(photoUri) }.onFailure { vm.error = "Keine Kamera-App gefunden." } },
+                    onClick = { runCatching { camera.launch(photoUri!!) }.onFailure { vm.error = "Keine Kamera-App gefunden." } },
                     modifier = Modifier.weight(1f),
                 ) { Text("📷 Foto machen") }
                 OutlinedButton(

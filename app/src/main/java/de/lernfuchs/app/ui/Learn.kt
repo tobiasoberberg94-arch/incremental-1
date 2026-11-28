@@ -224,10 +224,12 @@ fun Capture(vm: AppVm, state: AppState) {
     var subject by rememberSaveable { mutableStateOf(todays.firstOrNull() ?: "") }
     var note by rememberSaveable { mutableStateOf("") }
     val photoFile = remember { File(context.cacheDir, "camera").apply { mkdirs() }.resolve("seite.jpg") }
-    val photoUri = remember { FileProvider.getUriForFile(context, "${context.packageName}.files", photoFile) }
+    val photoUri = remember {
+        runCatching { FileProvider.getUriForFile(context, "${context.packageName}.files", photoFile) }.getOrNull()
+    }
 
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        if (ok) loadDownscaledJpeg(context, photoUri)?.let(vm.pendingPages::add)
+        if (ok && photoUri != null) loadDownscaledJpeg(context, photoUri)?.let(vm.pendingPages::add)
         photoFile.delete()
     }
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(6)) { uris ->
@@ -241,7 +243,7 @@ fun Capture(vm: AppVm, state: AppState) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(
                 onClick = {
-                    runCatching { camera.launch(photoUri) }.onFailure { vm.error = "Keine Kamera-App gefunden." }
+                    runCatching { camera.launch(photoUri!!) }.onFailure { vm.error = "Keine Kamera-App gefunden." }
                 },
                 modifier = Modifier.weight(1f),
             ) { Text("📷 Foto machen") }
