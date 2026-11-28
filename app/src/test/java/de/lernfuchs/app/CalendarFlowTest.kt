@@ -12,6 +12,7 @@ import androidx.compose.ui.test.printToString
 import de.lernfuchs.app.data.AppState
 import de.lernfuchs.app.data.CalendarException
 import de.lernfuchs.app.data.CalendarSync
+import de.lernfuchs.app.data.Exam
 import kotlinx.coroutines.Dispatchers
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -158,12 +159,43 @@ class CalendarFlowTest {
         assertEquals(3, app.store.state.value.events.size)
         assertEquals(1, app.store.state.value.exams.size)
 
-        // Adresse entfernen: ihre Termine verschwinden, die Klassenarbeit bleibt eingetragen.
+        // Adresse entfernen: ihre Termine verschwinden und mit ihnen die daraus eingetragene, noch bevorstehende
+        // Klassenarbeit; eine von Hand eingetragene bleibt.
+        app.store.update { it.copy(exams = it.exams + Exam("hand", "Englisch", "2026-12-09")) }
+        rule.waitForIdle()
         rule.onNodeWithText("Entfernen").performScrollTo().performClick()
         rule.waitForIdle()
         assertTrue(app.store.state.value.settings.calendarUrls.isEmpty())
         assertTrue(app.store.state.value.events.isEmpty())
-        assertEquals(1, app.store.state.value.exams.size)
+        assertEquals(listOf("hand"), app.store.state.value.exams.map { it.id })
+    }
+
+    @Test fun `a running multi-day event is shown once on the home screen`() {
+        // Projektwoche von letztem Donnerstag bis Mittwoch (DTEND ist exklusiv), Klassenfahrt ab nächstem Montag.
+        val multi = listOf(
+            "BEGIN:VCALENDAR", "VERSION:2.0",
+            "BEGIN:VEVENT", "UID:projekt", "SUMMARY:Projektwoche", "DTSTART;VALUE=DATE:20261126", "DTEND;VALUE=DATE:20261203", "END:VEVENT",
+            "BEGIN:VEVENT", "UID:fahrt", "SUMMARY:Klassenfahrt", "DTSTART;VALUE=DATE:20261207", "DTEND;VALUE=DATE:20261212", "END:VEVENT",
+            "BEGIN:VEVENT", "UID:training", "SUMMARY:Fußballtraining", "DTSTART:20261201T160000", "END:VEVENT",
+            "END:VCALENDAR",
+        ).joinToString("\r\n")
+        CalendarSync.fetch = { multi }
+        onboard()
+        app.store.update { it.copy(settings = it.settings.copy(calendarUrls = listOf(url))) }
+        openCalendarSettings()
+        rule.onNodeWithText("Jetzt abgleichen").performScrollTo().performClick()
+        rule.waitForIdle()
+        // Gespeichert wird ein Eintrag je Tag: 7 Tage Projektwoche, 5 Tage Klassenfahrt, 1 Training.
+        assertEquals(13, app.store.state.value.events.size)
+        assertTrue(app.store.state.value.exams.isEmpty())
+
+        rule.onNodeWithText("←").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("📅  Termine").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Heute bis Mi 02.12.  Projektwoche").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Di 01.12. 16:00  Fußballtraining").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Mo 07.12. bis Fr 11.12.  Klassenfahrt").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("Di 01.12.  Projektwoche").assertDoesNotExist()
     }
 
     @Test fun `home shows no calendar card without events`() {

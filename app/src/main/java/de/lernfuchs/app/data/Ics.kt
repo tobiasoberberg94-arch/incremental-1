@@ -28,10 +28,15 @@ class CalendarException(message: String) : Exception(message)
  *
  * Grenzen des Parsers (bewusst einfach gehalten):
  * - Wiederholungen (RRULE) werden nur für die üblichen Formen aufgelöst: täglich, wöchentlich (auch mit
- *   BYDAY=MO,WE…), monatlich und jährlich am selben Kalendertag, jeweils mit INTERVAL, COUNT, UNTIL, EXDATE
- *   und verschobenen Einzelterminen (RECURRENCE-ID). Regeln wie „jeder erste Montag im Monat“
- *   (BYDAY=1MO, BYSETPOS, BYWEEKNO …) werden nicht aufgelöst – dann zählt nur der erste Termin.
- * - Mehrtägige Termine (DTEND) erscheinen nur an ihrem ersten Tag.
+ *   BYDAY=MO,WE…), monatlich und jährlich am selben Kalendertag sowie monatlich am n-ten Wochentag
+ *   (BYDAY=1MO, BYDAY=-1FR, BYDAY=MO;BYSETPOS=1), jeweils mit INTERVAL, COUNT, UNTIL, EXDATE und verschobenen
+ *   Einzelterminen (RECURRENCE-ID). Andere Regeln (BYWEEKNO, BYYEARDAY, jährlich am n-ten Wochentag …) werden
+ *   nicht aufgelöst – dann zählt nur der erste Termin.
+ * - Ganztägige mehrtägige Termine (DTEND exklusiv, oder DURATION) werden als ein [CalEvent] je Tag gespeichert,
+ *   alle mit derselben ID und demselben Titel. Aufeinanderfolgende Tage mit gleicher Quelle, ID und gleichem
+ *   Titel gelten überall (Anzeige, Klassenarbeits-Erkennung) als EIN Termin. So gelten Zeitfenster, IDs und die
+ *   „schon gesehen“-Erkennung unverändert je Tag, und eine Spanne, die vor dem Zeitfenster begann, läuft weiter.
+ * - Termine mit Uhrzeit bleiben an ihrem Starttag, auch wenn sie über Mitternacht oder mehrere Tage gehen.
  */
 object Ics {
     private val HEX8 = Regex("^\\d{8}$")
@@ -54,7 +59,27 @@ object Ics {
     private class Raw(
         val uid: String?, val title: String, val start: When, val rrule: Map<String, String>?,
         val exdates: Set<String>, val overrides: String?, val cancelled: Boolean,
+        /** Länge in Tagen; nur bei ganztägigen Terminen größer als 1. */
+        val days: Int = 1,
     )
+
+    /** Längere Spannen werden abgeschnitten (Schutz vor unsinnigen Angaben). */
+    private const val MAX_SPAN_DAYS = 400L
+    private val DURATION = Regex("^\\+?P(?:(\\d{1,4})W)?(?:(\\d{1,4})D)?(?:T(?:(\\d{1,5})H)?(?:\\d{1,6}M)?(?:\\d{1,7}S)?)?$")
+
+    /** Länge eines ganztägigen Termins in Tagen aus DTEND (exklusiv) oder DURATION; im Zweifel 1. */
+    private fun spanDays(start: When, end: Prop?, duration: Prop?, zone: ZoneId): Int {
+        if (start.time != null) return 1
+        val days = when {
+            end != null -> parseWhen(end, zone)?.takeIf { it.time == null }?.let { ChronoUnit.DAYS.between(start.date, it.date) }
+            duration != null -> DURATION.matchEntire(duration.value.trim().uppercase())?.let { m ->
+                fun n(i: Int) = m.groupValues[i].toLongOrNull() ?: 0L
+                n(1) * 7 + n(2) + n(3) / 24
+            }
+            else -> null
+        }
+        return (days ?: 1L).coerceIn(1L, MAX_SPAN_DAYS).toInt()
+    }
 
     /** Fortsetzungszeilen (beginnen mit Leerzeichen oder Tab) wieder anhängen; CRLF, LF und CR verstehen. */
     fun unfold(text: String): List<String> {
@@ -161,7 +186,10 @@ object Ics {
         for (r in raws) {
             if (r.cancelled) continue
             val series = r.rrule != null || r.overrides != null
-            val starts = if (r.rrule != null && window != null) occurrences(r.start, r.rrule, window, zone) else listOf(r.start)
+            // Ein mehrtägiger Serientermin, der kurz vor dem Zeitfenster beginnt, kann noch hineinreichen.
+            val starts = if (r.rrule != null && window != null) {
+                occurrences(r.start, r.rrule, window.start.minusDays(r.days - 1L)..window.endInclusive, zone)
+            } else listOf(r.start)
             for (s in starts) {
                 val (date, time) = target(s, zone)
                 if (r.rrule != null && ("$date$time" in r.exdates || date in r.exdates || r.uid + "|" + date in overridden)) continue
@@ -171,6 +199,15 @@ object Ics {
                     else -> r.uid
                 }
                 out += CalEvent(id, r.title, date, time, source)
+                // Mehrtägig: jeder weitere Tag bekommt einen Eintrag mit derselben ID (mit Zeitfenster nur darin).
+                if (r.days > 1) {
+                    val first = LocalDate.parse(date)
+                    for (n in 1L until r.days) {
+                        val d = first.plusDays(n)
+                        if (window != null && (d < window.start.minusDays(1) || d > window.endInclusive.plusDays(1))) continue
+                        out += CalEvent(id, r.title, d.toString(), time, source)
+                    }
+                }
             }
         }
         return out.distinctBy { Triple(it.id, it.date, it.time) }
@@ -192,6 +229,7 @@ object Ics {
             title = title, start = start, rrule = rrule, exdates = exdates,
             overrides = first("RECURRENCE-ID")?.let { parseWhen(it, zone) }?.let { target(it, zone).first },
             cancelled = first("STATUS")?.value?.trim().equals("CANCELLED", ignoreCase = true),
+            days = spanDays(start, first("DTEND"), first("DURATION"), zone),
         )
     }
 
@@ -199,6 +237,8 @@ object Ics {
         "MO" to DayOfWeek.MONDAY, "TU" to DayOfWeek.TUESDAY, "WE" to DayOfWeek.WEDNESDAY, "TH" to DayOfWeek.THURSDAY,
         "FR" to DayOfWeek.FRIDAY, "SA" to DayOfWeek.SATURDAY, "SU" to DayOfWeek.SUNDAY,
     )
+
+    private val BYDAY = Regex("^([+-]?\\d{1,2})?(MO|TU|WE|TH|FR|SA|SU)$")
 
     /** Termine einer Serie bis zum Ende von [window]. Nicht unterstützte Regeln liefern nur den ersten Termin. */
     private fun occurrences(start: When, rule: Map<String, String>, window: ClosedRange<LocalDate>, zone: ZoneId): List<When> {
@@ -211,11 +251,29 @@ object Ics {
             if (w.time == null) w.date.atTime(LocalTime.MAX)
             else ZonedDateTime.of(w.date, w.time, w.zone).withZoneSameInstant(start.zone).toLocalDateTime()
         }
-        val byDay = rule["BYDAY"]?.split(',')?.map { DAYS[it.trim()] ?: return only }?.distinct()?.sorted()
+        // BYDAY-Einträge als (Position, Wochentag); Position 0 heißt „ohne“ (z. B. „MO“), sonst „1MO“, „-1FR“.
+        val byDayAll = rule["BYDAY"]?.split(',')?.map { part ->
+            val m = BYDAY.matchEntire(part.trim()) ?: return only
+            val pos = if (m.groupValues[1].isEmpty()) 0 else m.groupValues[1].toInt()
+            if (pos !in -5..5 || (pos == 0 && m.groupValues[1].isNotEmpty())) return only
+            pos to DAYS.getValue(m.groupValues[2])
+        }
+        val setPos = rule["BYSETPOS"]?.let { p -> p.toIntOrNull()?.takeIf { it in -5..5 && it != 0 } ?: return only }
+        // „n-ter Wochentag im Monat“: BYDAY=1MO (auch mehrere) oder die Outlook-Form BYDAY=MO;BYSETPOS=1.
+        val nth: List<Pair<Int, DayOfWeek>>? = when {
+            byDayAll == null -> null
+            setPos != null -> if (byDayAll.size == 1 && byDayAll[0].first == 0) listOf(setPos to byDayAll[0].second) else return only
+            byDayAll.all { it.first != 0 } -> byDayAll
+            byDayAll.any { it.first != 0 } -> return only
+            else -> null
+        }
+        if (setPos != null && nth == null) return only
+        val byDay = if (nth != null) null else byDayAll?.map { it.second }?.distinct()?.sorted()
         val start0 = start.date
         // Nur Zusatzregeln zulassen, die nichts am „selben Kalendertag“ ändern.
-        val extra = rule.keys - setOf("FREQ", "INTERVAL", "COUNT", "UNTIL", "BYDAY", "WKST", "BYMONTH", "BYMONTHDAY")
+        val extra = rule.keys - setOf("FREQ", "INTERVAL", "COUNT", "UNTIL", "BYDAY", "WKST", "BYMONTH", "BYMONTHDAY", "BYSETPOS")
         if (extra.isNotEmpty()) return only
+        if (nth != null && (freq != "MONTHLY" || "BYMONTH" in rule || "BYMONTHDAY" in rule)) return only
         if (rule["BYMONTHDAY"]?.let { it != start0.dayOfMonth.toString() || freq !in setOf("MONTHLY", "YEARLY") } == true) return only
         if (rule["BYMONTH"]?.let { it != start0.monthValue.toString() || freq != "YEARLY" } == true) return only
         if (byDay != null && freq !in setOf("DAILY", "WEEKLY")) return only
@@ -261,7 +319,25 @@ object Ics {
                     }
                 }
             }
-            "MONTHLY", "YEARLY" -> {
+            "MONTHLY", "YEARLY" -> if (nth != null) {
+                val month0 = start0.withDayOfMonth(1)
+                var n = 0L
+                var guard = 0
+                loop@ while (guard++ < 5000) {
+                    val month = month0.plusMonths(n++ * interval)
+                    if (month > to) break
+                    val days = nth.mapNotNull { (pos, day) ->
+                        val d = if (pos > 0) month.with(TemporalAdjusters.firstInMonth(day)).plusWeeks(pos - 1L)
+                        else month.with(TemporalAdjusters.lastInMonth(day)).minusWeeks(-pos - 1L)
+                        // Einen fünften Montag gibt es nicht in jedem Monat.
+                        d.takeIf { it.month == month.month }
+                    }.distinct().sorted()
+                    for (d in days) {
+                        if (d < start0) continue
+                        if (!emit(d)) break@loop
+                    }
+                }
+            } else {
                 var n = 0L
                 var guard = 0
                 while (guard++ < 5000) {
@@ -391,6 +467,7 @@ object Ics {
      * löschen Eltern einen Fehlgriff, kommt er also nicht bei jedem Abgleich wieder. Verschwindet ein Termin
      * aus dem Kalender oder wird er verlegt, wird die daraus automatisch eingetragene, noch bevorstehende
      * Klassenarbeit entfernt (und am neuen Datum neu eingetragen). Von Hand eingetragene bleiben unberührt.
+     * Bei einem mehrtägigen Termin wird höchstens eine Klassenarbeit eingetragen, an seinem ersten Tag.
      */
     fun merge(state: AppState, results: List<SourceResult>, today: LocalDate, now: String): Pair<AppState, SyncReport> {
         val urls = state.settings.calendarUrls
@@ -402,11 +479,14 @@ object Ics {
         val events = (kept + fresh).sortedWith(compareBy({ it.date }, { it.time }, { it.title }))
 
         val subjects = Logic.knownSubjects(state)
-        val known = state.events.map { listOf(it.source, it.id, it.date, it.title) }.toSet()
+        // Bei mehrtägigen Terminen zählt nur der erste Tag – für „schon gesehen“ wie für die Klassenarbeit.
+        val oldDays = allDayKeys(state.events)
+        val known = state.events.filterNot { continues(it, oldDays) }.map { listOf(it.source, it.id, it.date, it.title) }.toSet()
+        val freshDays = allDayKeys(fresh)
         var exams = state.exams
         val added = mutableListOf<Exam>()
         for (url in ok.keys) {
-            val candidates = fresh.filter { it.source == url && it.date >= today.toString() }
+            val candidates = fresh.filter { it.source == url && it.date >= today.toString() && !continues(it, freshDays) }
                 .mapNotNull { e -> examFor(e, subjects)?.let { e to it } }
             val wanted = candidates.map { it.second.id }.toSet()
             exams = exams.filterNot { it.id.startsWith(examPrefix(url)) && it.date >= today.toString() && it.id !in wanted }
@@ -427,6 +507,44 @@ object Ics {
         return next to SyncReport(events.size, added, removed, errors)
     }
 
+    /**
+     * Entfernt eine Kalender-Adresse samt ihren Terminen und den daraus automatisch eingetragenen, noch
+     * bevorstehenden (ab [today]) Klassenarbeiten. Von Hand eingetragene und vergangene bleiben stehen.
+     */
+    fun removeSource(state: AppState, url: String, today: LocalDate): AppState = state.copy(
+        settings = state.settings.copy(calendarUrls = state.settings.calendarUrls - url),
+        events = state.events.filterNot { it.source == url },
+        exams = state.exams.filterNot { it.id.startsWith(examPrefix(url)) && it.date >= today.toString() },
+    )
+
+    // ---- Mehrtägige Termine: ein Eintrag je Tag, zusammengehalten über Quelle, ID und Titel ----
+
+    private fun dayKey(e: CalEvent, date: String = e.date) = listOf(e.source, e.id, e.title, date)
+
+    private fun allDayKeys(events: List<CalEvent>): Set<List<String>> = events.filter { it.time.isEmpty() }.map { dayKey(it) }.toSet()
+
+    private fun shift(date: String, days: Long): String? = runCatching { LocalDate.parse(date).plusDays(days).toString() }.getOrNull()
+
+    /** Ist [e] ein Folgetag, d. h. gibt es in [keys] denselben ganztägigen Termin schon am Vortag? */
+    private fun continues(e: CalEvent, keys: Set<List<String>>): Boolean =
+        e.time.isEmpty() && shift(e.date, -1)?.let { dayKey(e, it) in keys } == true
+
+    /** Letzter Tag des (evtl. mehrtägigen) Termins, zu dem [event] gehört; bei eintägigen sein eigenes Datum. */
+    fun lastDay(state: AppState, event: CalEvent): String {
+        if (event.time.isNotEmpty()) return event.date
+        val keys = allDayKeys(state.events)
+        var end = event.date
+        while (true) {
+            val next = shift(end, 1) ?: break
+            if (dayKey(event, next) !in keys) break
+            end = next
+        }
+        return end
+    }
+
+    /** Anzahl der Termine, wobei ein mehrtägiger nur einmal zählt. */
+    fun countEvents(events: List<CalEvent>): Int = allDayKeys(events).let { keys -> events.count { !continues(it, keys) } }
+
     // ---- Anzeige ----
 
     private val WEEKDAY_SHORT = listOf("Mo", "Di", "Mi", "Do", "Fr", "Sa", "So")
@@ -434,28 +552,51 @@ object Ics {
     fun eventsOn(state: AppState, day: LocalDate): List<CalEvent> =
         state.events.filter { it.date == day.toString() }.sortedWith(compareBy({ it.time }, { it.title }))
 
-    /** Termine von heute und den nächsten [days] Tagen, nach Datum und Uhrzeit (ganztägige zuerst). */
-    fun upcoming(state: AppState, today: LocalDate, days: Long = 7, limit: Int = 5): List<CalEvent> =
-        state.events.filter { it.date >= today.toString() && it.date <= today.plusDays(days).toString() }
+    /**
+     * Termine von heute und den nächsten [days] Tagen, nach Datum und Uhrzeit (ganztägige zuerst).
+     * Ein mehrtägiger Termin steht nur einmal darin: mit seinem ersten Tag ab heute (läuft er schon, also heute).
+     * Sein Ende liefert [lastDay].
+     */
+    fun upcoming(state: AppState, today: LocalDate, days: Long = 7, limit: Int = 5): List<CalEvent> {
+        val shown = state.events.filter { it.date >= today.toString() && it.date <= today.plusDays(days).toString() }
+        val keys = allDayKeys(shown)
+        return shown.filterNot { continues(it, keys) }
             .sortedWith(compareBy({ it.date }, { it.time }, { it.title }))
             .take(limit)
-
-    /** „Heute 16:00“, „Mo 30.11. 16:00“ oder (ganztägig) „Fr 04.12.“. */
-    fun whenLabel(event: CalEvent, today: LocalDate): String {
-        val day = runCatching { LocalDate.parse(event.date) }.getOrNull() ?: return event.date
-        val d = if (day == today) "Heute" else "${WEEKDAY_SHORT[day.dayOfWeek.value - 1]} ${Logic.germanDate(event.date)}"
-        return if (event.time.isEmpty()) d else "$d ${event.time}"
     }
 
-    fun label(event: CalEvent, today: LocalDate): String = "${whenLabel(event, today)}  ${event.title}"
+    private fun weekdayDate(date: String): String =
+        runCatching { "${WEEKDAY_SHORT[LocalDate.parse(date).dayOfWeek.value - 1]} ${Logic.germanDate(date)}" }.getOrDefault(date)
 
-    /** Kurzer Satz für die Tages-Erinnerung, z. B. „Heute: 16:00 Fußballtraining, Zahnarzt.“ – oder null. */
+    /**
+     * „Heute 16:00“, „Mo 30.11. 16:00“ oder (ganztägig) „Fr 04.12.“; mit einem späteren [end] (siehe [lastDay])
+     * „Heute bis Fr 11.12.“ bzw. „Mo 07.12. bis Fr 11.12.“.
+     */
+    fun whenLabel(event: CalEvent, today: LocalDate, end: String = event.date): String {
+        val day = runCatching { LocalDate.parse(event.date) }.getOrNull() ?: return event.date
+        val d = if (day == today) "Heute" else weekdayDate(event.date)
+        return when {
+            event.time.isNotEmpty() -> "$d ${event.time}"
+            end > event.date -> "$d bis ${weekdayDate(end)}"
+            else -> d
+        }
+    }
+
+    fun label(event: CalEvent, today: LocalDate, end: String = event.date): String = "${whenLabel(event, today, end)}  ${event.title}"
+
+    /**
+     * Kurzer Satz für die Tages-Erinnerung, z. B. „Heute: 16:00 Fußballtraining, Zahnarzt.“ – oder null.
+     * Ein laufender mehrtägiger Termin wird mit seinem Ende genannt: „Klassenfahrt (bis Fr 11.12.)“.
+     */
     fun todayLine(state: AppState, today: LocalDate): String? {
         // Die Klassenarbeit von heute nennt die Erinnerung schon selbst.
         val examTitles = state.exams.filter { it.date == today.toString() }.map { it.topics }.toSet()
         val list = eventsOn(state, today).filter { it.title !in examTitles }
         if (list.isEmpty()) return null
-        val shown = list.take(3).joinToString(", ") { if (it.time.isEmpty()) it.title else "${it.time} ${it.title}" }
+        val shown = list.take(3).joinToString(", ") { e ->
+            val end = lastDay(state, e)
+            if (e.time.isNotEmpty()) "${e.time} ${e.title}" else if (end > e.date) "${e.title} (bis ${weekdayDate(end)})" else e.title
+        }
         val more = list.size - 3
         return "Heute: $shown" + (if (more > 0) " und $more weitere" else "") + "."
     }

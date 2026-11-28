@@ -57,20 +57,17 @@ fun CalendarSettings(vm: AppVm, state: AppState) {
                         Text(url.removePrefix("https://"), maxLines = 1, overflow = TextOverflow.Ellipsis)
                         val error = report?.errors?.get(url)
                         if (error != null) Text("⚠️ $error", color = Red)
-                        else Muted(termine(state.events.count { it.source == url }))
+                        else Muted(termine(Ics.countEvents(state.events.filter { it.source == url })))
                     }
                     TextButton(onClick = {
-                        // Mit der Adresse verschwinden auch ihre Termine.
-                        vm.store.update { s ->
-                            s.copy(
-                                settings = s.settings.copy(calendarUrls = s.settings.calendarUrls - url),
-                                events = s.events.filterNot { it.source == url },
-                            )
-                        }
+                        // Mit der Adresse verschwinden ihre Termine und die daraus eingetragenen, noch bevorstehenden Klassenarbeiten.
+                        vm.store.update { s -> Ics.removeSource(s, url, vm.today()) }
                     }) { Text("Entfernen", color = Red) }
                 }
             }
         }
+
+        if (urls.isNotEmpty()) Muted("Beim Entfernen verschwinden auch die Termine dieses Kalenders und die daraus automatisch eingetragenen, noch bevorstehenden Klassenarbeiten.")
 
         SectionTitle("Kalender hinzufügen")
         OutlinedTextField(
@@ -96,7 +93,7 @@ fun CalendarSettings(vm: AppVm, state: AppState) {
         SectionTitle("Abgleich")
         Muted(
             (if (state.settings.calendarSyncedAt.isEmpty()) "Noch nicht abgeglichen" else "Letzter Abgleich: ${syncedLabel(state.settings.calendarSyncedAt)}") +
-                " · ${termine(state.events.size)}",
+                " · ${termine(Ics.countEvents(state.events))}",
         )
         report?.let { r ->
             if (r.newExams.isNotEmpty()) {
@@ -146,6 +143,7 @@ fun HomeEvents(vm: AppVm, state: AppState) {
     val events = Ics.upcoming(state, today)
     if (events.isEmpty()) return
     AccentCard(Purple, "Termine", "📅") {
-        events.forEach { Text(Ics.label(it, today)) }
+        // Mehrtägige Termine stehen einmal da, mit ihrem Ende („Heute bis Fr 11.12.“).
+        events.forEach { Text(Ics.label(it, today, Ics.lastDay(state, it))) }
     }
 }
