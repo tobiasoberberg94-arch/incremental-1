@@ -12,9 +12,14 @@ Eltern sehen im PIN-geschützten Bereich den Lernstand.
 | **Heute üben** | Karteikarten nach dem Leitner-System: Gewusstes kommt in wachsenden Abständen wieder (1, 2, 4, 8, 16, 32 Tage), Nichtgewusstes noch in derselben Runde und am nächsten Tag. Vorlesen per Sprachausgabe. |
 | **Quiz des Tages** | Jeden Tag eine Multiple-Choice-Frage, bevorzugt aus den Fächern von heute, mit Erklärung. |
 | **Probe-Klassenarbeit** | Vor einer eingetragenen Klassenarbeit: 45-Minuten-Arbeit aus dem fotografierten Stoff, Antworten tippen oder diktieren, Korrektur mit Punkten, Note und Tipps. |
+| **Abfragen** | Mündliches Abfragen: Der Lernfuchs liest die Frage vor, das Kind antwortet per Stimme oder Tastatur; die KI bewertet auch anders formulierte Antworten und ermuntert. Ohne KI: selbst einschätzen. |
+| **Vokabeltest** | Schriftlicher Test aus den Karten eines Fachs, Auswertung auf dem Gerät (Artikel, Mehrfachlösungen und ein Tippfehler werden toleriert), mit Note. |
+| **Termine** | iCal-Adressen (z. B. IServ-Schulkalender, Familienkalender) werden abgeglichen: nächste Termine auf dem Startbildschirm, erkannte Klassenarbeiten werden automatisch eingetragen. |
+| **Projekte** | Eigene Projekte als Dokument ablegen (tippen, diktieren, Notizen fotografieren); daraus Präsentation, Handout, Anleitung, Zusammenfassung oder Publikumsquiz ableiten; ein Coach stellt fordernde Rückfragen. |
+| **Schlagzeug** | Noten fotografieren → Erklärung und Übungsraster (Hi-Hat, Snare, Bass); neue Übungen dazu (KI oder Offline-Varianten), Anhören mit wählbarem Tempo. |
 | **Fragen** | Chat mit dem Tutor („Erklär mir das Simple Past“), Spracheingabe und Vorlesen. |
 | **Mein Stoff** | Alles Gelernte nach Fach, eigene Karten anlegen, Stoff wieder löschen. |
-| **Eltern** | PIN-geschützt: Lernstand (Serie, Wochenverlauf, Trefferquote je Fach, Probearbeiten), Stundenplan, Klassenarbeiten, KI-Zugang, Erinnerungen, Sicherung. |
+| **Eltern** | PIN-geschützt: Lernstand (Serie, Wochenverlauf, Trefferquote je Fach, Probearbeiten), Tagesbericht zum Teilen, Lehrplan-Themen je Fach, Kalender-Adressen, Stundenplan, Klassenarbeiten, KI-Zugang, Erinnerungen, Sicherung. Im Probemodus können Eltern alles ausprobieren, ohne den Lernstand zu verändern. |
 | **Erinnerungen** | Tägliche Benachrichtigung zur gewählten Uhrzeit: offene Karten, offenes Quiz, Klassenarbeit in den nächsten 7 Tagen. |
 
 ## Einrichten
@@ -26,7 +31,8 @@ Eltern sehen im PIN-geschützten Bereich den Lernstand.
 3. **Stundenplan** und **Klassenarbeiten** eintragen.
 
 Ohne API-Schlüssel funktionieren selbst angelegte Karteikarten, das Üben und die Erinnerungen; Foto-Auswertung,
-Probearbeiten und der Chat brauchen die KI.
+Probearbeiten, Projekt-Dokumente, das Auswerten von Schlagzeugnoten und der Chat brauchen die KI. Vokabeltest, Kalender-Abgleich und
+Schlagzeug-Übungen (Starter und Offline-Varianten) funktionieren ohne.
 
 ## Datenschutz
 
@@ -35,6 +41,7 @@ Probearbeiten und der Chat brauchen die KI.
 - Fotos werden verkleinert, zur Auswertung an die Claude-API von Anthropic geschickt und danach verworfen –
   gespeichert wird nur das selbst formulierte Lernmaterial.
 - Der API-Schlüssel wird mit einem Schlüssel aus dem Android Keystore verschlüsselt.
+- Kalender-Adressen werden nur auf dem Gerät gespeichert und direkt von dort abgerufen (nur https).
 - Im Elternbereich lässt sich der Lernstand als JSON-Datei sichern und wiederherstellen.
 
 ## Bauen
@@ -53,6 +60,9 @@ app/src/main/java/de/lernfuchs/app/
   LernApp.kt          Application, Navigation (AppVm), MainActivity mit Sprachausgabe
   data/Models.kt      Datenmodell (eine JSON-Datei)
   data/Logic.kt       Lernlogik ohne Android: Leitner-System, Quiz-Auswahl, Noten, Statistik
+  data/Ics.kt         iCal-Parser, Klassenarbeits-Erkennung, Kalender-Abgleich
+  data/Vocab.kt       Antwortvergleich und Kartenauswahl für Abfragen und Vokabeltest
+  data/…Logic.kt      Projekte (Prompts), Schlagzeug (Raster, Varianten, Klang), Tagesbericht
   data/Store.kt       Speichern/Laden, Sicherung, verschlüsselter API-Schlüssel
   ai/Tutor.kt         Schnittstelle zur KI
   ai/ClaudeTutor.kt   Umsetzung mit dem Anthropic-Java-SDK (strukturierte Ausgaben)
