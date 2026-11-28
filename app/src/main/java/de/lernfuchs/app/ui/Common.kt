@@ -92,6 +92,14 @@ fun AppRoot(speak: (String) -> Unit) {
                 Screen.Parent -> Parent(vm, state)
                 Screen.Timetable -> TimetableEditor(vm, state)
                 Screen.Exams -> ExamsEditor(vm, state)
+                Screen.VoiceQuiz -> VoiceQuiz(vm, state, speak)
+                Screen.VocabTest -> VocabTest(vm, state)
+                Screen.Projects -> Projects(vm, state)
+                is Screen.ProjectDetail -> ProjectDetail(vm, state, screen.id)
+                Screen.Drums -> Drums(vm, state)
+                Screen.CalendarSettings -> CalendarSettings(vm, state)
+                Screen.Curriculum -> CurriculumEditor(vm, state)
+                Screen.Report -> DailyReport(vm, state)
             }
         }
         vm.busy?.let { label ->

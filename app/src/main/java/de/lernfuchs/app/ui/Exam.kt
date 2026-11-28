@@ -43,6 +43,7 @@ private fun points(value: Double): String = if (value % 1.0 == 0.0) value.toInt(
 fun examTopics(state: AppState, subject: String, today: java.time.LocalDate): String = buildString {
     Logic.nextExam(state.copy(exams = state.exams.filter { it.subject == subject }), today)
         ?.topics?.takeIf { it.isNotBlank() }?.let { appendLine("Themen laut Lehrkraft: $it") }
+    state.curriculum[subject]?.takeIf { it.isNotBlank() }?.let { appendLine("Lehrplan dieses Schuljahres: $it") }
     state.materials.filter { it.subject == subject }.sortedByDescending { it.date }.take(12).forEach { m ->
         appendLine("- ${m.title}: ${m.summary} ${m.keyPoints.joinToString(" ")}")
     }

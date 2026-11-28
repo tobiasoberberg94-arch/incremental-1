@@ -121,6 +121,8 @@ fun Parent(vm: AppVm, state: AppState) {
         val quizTotal = state.quizAnswers.size
         if (quizTotal > 0) Muted("Quiz des Tages: ${state.quizAnswers.count { it.correct }} von $quizTotal richtig.")
 
+        ParentExtras(vm, state)
+
         // ----- Schule -----
         SectionTitle("Schule")
         OutlinedButton(onClick = { vm.go(Screen.Timetable) }, modifier = Modifier.fillMaxWidth()) { Text("🗓️ Stundenplan bearbeiten") }

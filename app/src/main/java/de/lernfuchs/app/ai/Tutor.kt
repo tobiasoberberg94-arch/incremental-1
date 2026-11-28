@@ -2,6 +2,7 @@ package de.lernfuchs.app.ai
 
 import de.lernfuchs.app.data.MockExam
 import de.lernfuchs.app.data.Profile
+import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -55,4 +56,36 @@ interface Tutor {
     suspend fun gradeExam(profile: Profile, exam: MockExam): Grading
 
     suspend fun chat(profile: Profile, history: List<ChatMsg>): String
+
+    /**
+     * Allgemeine Anfrage mit strukturierter Antwort: Die KI antwortet als JSON nach [schema]
+     * (siehe [Schema]), das mit [serializer] gelesen wird. [images] sind optionale JPEG-Fotos.
+     */
+    suspend fun <T> ask(
+        profile: Profile,
+        prompt: String,
+        schema: Map<String, Any>,
+        serializer: DeserializationStrategy<T>,
+        images: List<ByteArray> = emptyList(),
+    ): T
+
+    /** Allgemeine Anfrage mit freier Textantwort (ohne Markdown). */
+    suspend fun askText(profile: Profile, prompt: String): String = chat(profile, listOf(ChatMsg(true, prompt)))
+}
+
+/** Bausteine für JSON-Schemas strukturierter Antworten. Objekte erlauben keine Zusatzfelder, alle Felder sind Pflicht. */
+object Schema {
+    val str = mapOf<String, Any>("type" to "string")
+    val int = mapOf<String, Any>("type" to "integer")
+    val num = mapOf<String, Any>("type" to "number")
+    val bool = mapOf<String, Any>("type" to "boolean")
+
+    fun obj(vararg props: Pair<String, Any>): Map<String, Any> = mapOf(
+        "type" to "object",
+        "properties" to mapOf(*props),
+        "required" to props.map { it.first },
+        "additionalProperties" to false,
+    )
+
+    fun arr(items: Map<String, Any>): Map<String, Any> = mapOf("type" to "array", "items" to items)
 }

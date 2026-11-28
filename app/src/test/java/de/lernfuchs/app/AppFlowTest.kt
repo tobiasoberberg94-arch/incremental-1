@@ -63,31 +63,6 @@ class AppFlowTest {
     /** Die App-Instanz, an der die laufende Oberfläche hängt. */
     private val app get() = rule.activity.application as LernApp
     private val monday = LocalDate.of(2026, 11, 30)
-    class FakeTutor : Tutor {
-        var fail = false
-        var gradedAnswers: List<String> = emptyList()
-
-        override suspend fun analyzePages(profile: Profile, subject: String, images: List<ByteArray>, note: String) = PageResult(
-            title = "Sights of London",
-            summary = "Vokabeln rund um Sehenswürdigkeiten.",
-            keyPoints = listOf("statue = Statue"),
-            cards = listOf(CardDraft("statue", "die Statue"), CardDraft("bridge", "die Brücke")),
-            quiz = listOf(QuizDraft("Wie übersetzt man „statue“?", listOf("Statur", "Statue", "Status", "Staat"), 1, "„statue“ heißt „Statue“.")),
-        )
-
-        override suspend fun createExam(profile: Profile, subject: String, topics: String, minutes: Int): ExamDraft {
-            if (fail) throw TutorException("Keine Verbindung zur KI. Ist das Internet an?")
-            return ExamDraft("Probearbeit Brüche", listOf(TaskDraft(1, "Berechne 1/2 + 1/4.", 4), TaskDraft(2, "Kürze 6/8.", 6)))
-        }
-
-        override suspend fun gradeExam(profile: Profile, exam: MockExam): Grading {
-            gradedAnswers = exam.tasks.map { it.answer }
-            return Grading(listOf(TaskGrade(1, 4.0, "Stimmt!"), TaskGrade(2, 99.0, "Fast.")), "Gut gemacht.")
-        }
-
-        override suspend fun chat(profile: Profile, history: List<ChatMsg>) = "Das Simple Past bildest du mit -ed."
-    }
-
     @Before fun freshState() {
         app.tutor = fake
         app.today = { monday }

@@ -18,6 +18,7 @@ import de.lernfuchs.app.ai.ChatMsg
 import de.lernfuchs.app.ai.ClaudeTutor
 import de.lernfuchs.app.ai.Tutor
 import de.lernfuchs.app.ai.TutorException
+import de.lernfuchs.app.data.QuizAnswer
 import de.lernfuchs.app.data.Secrets
 import de.lernfuchs.app.data.Store
 import de.lernfuchs.app.notify.Reminders
@@ -58,6 +59,14 @@ sealed interface Screen {
     data object Parent : Screen
     data object Timetable : Screen
     data object Exams : Screen
+    data object VoiceQuiz : Screen
+    data object VocabTest : Screen
+    data object Projects : Screen
+    data class ProjectDetail(val id: String) : Screen
+    data object Drums : Screen
+    data object CalendarSettings : Screen
+    data object Curriculum : Screen
+    data object Report : Screen
 }
 
 class AppVm(val lern: LernApp) : ViewModel() {
@@ -71,6 +80,10 @@ class AppVm(val lern: LernApp) : ViewModel() {
     val chat = mutableStateListOf<ChatMsg>()
     val pendingPages = mutableStateListOf<ByteArray>()
     var parentUnlocked by mutableStateOf(false)
+
+    /** Eltern probieren die App aus: Üben und Quiz zählen dann nicht zum Lernstand des Kindes. */
+    var trialMode by mutableStateOf(false)
+    var trialQuizAnswer by mutableStateOf<QuizAnswer?>(null)
 
     fun today(): LocalDate = lern.today()
     fun go(screen: Screen) { stack.add(screen) }

@@ -113,6 +113,7 @@ fun Home(vm: AppVm, state: AppState) {
     ) {
         Text("Hallo ${p.childName}! 🦊", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
         Muted("${p.schoolType} · Klasse ${p.grade} · ${Logic.schoolYear(today)}")
+        if (vm.trialMode) Muted("Als Elternteil kannst du den Lernfuchs ausprobieren – das zählt nicht zu ${p.childName}s Lernstand.")
 
         AccentCard(Blue, "Heute gelernt", "📷") {
             val subjects = Logic.todaySubjects(state, today)
@@ -139,10 +140,10 @@ fun Home(vm: AppVm, state: AppState) {
         val question = Logic.dailyQuestion(state, today)
         AccentCard(Orange, "Quiz des Tages" + (question?.let { " · ${it.subject}" } ?: ""), "🧠") {
             if (question == null) Muted("Sobald du Seiten fotografiert hast, gibt es hier jeden Tag eine Frage.")
-            else DailyQuiz(question, Logic.todaysAnswer(state, today)) { chosen ->
-                vm.store.update {
-                    it.copy(quizAnswers = it.quizAnswers + QuizAnswer(today.toString(), question.id, chosen, chosen == question.correctIndex))
-                }
+            else DailyQuiz(question, if (vm.trialMode) vm.trialQuizAnswer else Logic.todaysAnswer(state, today)) { chosen ->
+                val answer = QuizAnswer(today.toString(), question.id, chosen, chosen == question.correctIndex)
+                if (vm.trialMode) vm.trialQuizAnswer = answer
+                else vm.store.update { it.copy(quizAnswers = it.quizAnswers + answer) }
             }
         }
 
@@ -155,10 +156,14 @@ fun Home(vm: AppVm, state: AppState) {
             else Muted(if (state.cards.isEmpty()) "Noch keine Karten – fotografiere zuerst eine Seite." else "Für heute ist alles geschafft. Stark! 🎉")
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedButton(onClick = { vm.go(Screen.Chat) }, modifier = Modifier.weight(1f)) { Text("💬 Fragen") }
-            OutlinedButton(onClick = { vm.go(Screen.Library) }, modifier = Modifier.weight(1f)) { Text("📚 Mein Stoff") }
-            OutlinedButton(onClick = { vm.go(Screen.Parent) }, modifier = Modifier.weight(1f)) { Text("👪 Eltern") }
+        HomeEvents(vm, state)
+
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            listOf(
+                "🎤 Abfragen" to Screen.VoiceQuiz, "📝 Vokabeltest" to Screen.VocabTest, "💬 Fragen" to Screen.Chat,
+                "📚 Mein Stoff" to Screen.Library, "🗂️ Projekte" to Screen.Projects, "🥁 Schlagzeug" to Screen.Drums,
+                "👪 Eltern" to Screen.Parent,
+            ).forEach { (label, target) -> OutlinedButton(onClick = { vm.go(target) }) { Text(label) } }
         }
     }
 }
@@ -334,7 +339,7 @@ fun Practice(vm: AppVm, state: AppState, speak: (String) -> Unit) {
             BigButton("Antwort zeigen", Blue) { revealed = true }
         } else {
             fun answer(correct: Boolean) {
-                vm.store.update { Logic.applyReview(it, card.id, correct, today) }
+                if (!vm.trialMode) vm.store.update { Logic.applyReview(it, card.id, correct, today) }
                 if (correct) right++ else if (repeated.add(card.id)) queue.add(card)
                 revealed = false
                 index++

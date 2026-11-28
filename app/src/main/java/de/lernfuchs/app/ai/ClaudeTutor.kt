@@ -48,16 +48,7 @@ class ClaudeTutor(private val apiKey: () -> String, private val model: () -> Str
     """.trimIndent()
 
     override suspend fun analyzePages(profile: Profile, subject: String, images: List<ByteArray>, note: String): PageResult {
-        val blocks = images.map { jpeg ->
-            ContentBlockParam.ofImage(
-                ImageBlockParam.builder().source(
-                    Base64ImageSource.builder()
-                        .mediaType(Base64ImageSource.MediaType.IMAGE_JPEG)
-                        .data(Base64.encodeToString(jpeg, Base64.NO_WRAP))
-                        .build()
-                ).build()
-            )
-        } + text(
+        val prompt =
             """
             Das sind Fotos von Schulbuch- oder Heftseiten aus dem Fach $subject, die heute im Unterricht dran waren.
             ${if (note.isNotBlank()) "Hinweis vom Kind: $note" else ""}
@@ -70,33 +61,26 @@ class ClaudeTutor(private val apiKey: () -> String, private val model: () -> Str
             Formuliere alles selbst; schreibe keine längeren Passagen wörtlich aus dem Buch ab.
             Wenn die Fotos unleserlich sind oder nichts mit Schule zu tun haben, gib leere Listen zurück und erkläre das in summary.
             """.trimIndent()
-        )
-        return structured(profile, blocks, PAGE_SCHEMA, PageResult.serializer())
+        return ask(profile, prompt, PAGE_SCHEMA, PageResult.serializer(), images)
     }
 
     override suspend fun createExam(profile: Profile, subject: String, topics: String, minutes: Int): ExamDraft =
-        structured(
+        ask(
             profile,
-            listOf(
-                text(
                     """
                     Erstelle eine Probe-Klassenarbeit im Fach $subject für ${profile.schoolType}, Klasse ${profile.grade}.
                     Bearbeitungszeit: $minutes Minuten. Die Antworten werden am Handy getippt – stelle also nur Aufgaben, die man als Text beantworten kann (keine Zeichnungen).
                     Stoff, der dran war:
                     ${topics.ifBlank { "(kein Stoff hinterlegt – orientiere dich am üblichen Lehrplan dieser Klassenstufe)" }}
                     Gib 4–7 Aufgaben mit steigender Schwierigkeit (Wiedergeben, Anwenden, Transfer) und Punkten je Aufgabe zurück.
-                    """.trimIndent()
-                )
-            ),
+                    """.trimIndent(),
             EXAM_SCHEMA,
             ExamDraft.serializer(),
         )
 
     override suspend fun gradeExam(profile: Profile, exam: MockExam): Grading =
-        structured(
+        ask(
             profile,
-            listOf(
-                text(
                     buildString {
                         appendLine("Korrigiere diese Probe-Klassenarbeit (${exam.subject}, ${profile.schoolType} Klasse ${profile.grade}) fair wie eine Lehrkraft.")
                         appendLine("Vergib je Aufgabe Punkte (halbe Punkte erlaubt, höchstens die Maximalpunktzahl) und ein kurzes, ermutigendes Feedback mit der richtigen Lösung, falls etwas fehlt.")
@@ -105,9 +89,7 @@ class ClaudeTutor(private val apiKey: () -> String, private val model: () -> Str
                             appendLine("\nAufgabe ${it.number} (${it.points} Punkte): ${it.text}")
                             appendLine("Antwort des Kindes: ${it.answer.ifBlank { "(keine Antwort)" }}")
                         }
-                    }
-                )
-            ),
+                    },
             GRADING_SCHEMA,
             Grading.serializer(),
         )
@@ -115,7 +97,7 @@ class ClaudeTutor(private val apiKey: () -> String, private val model: () -> Str
     override suspend fun chat(profile: Profile, history: List<ChatMsg>): String {
         val params = MessageCreateParams.builder()
             .model(model())
-            .maxTokens(4000L)
+            .maxTokens(8000L)
             .system(persona(profile) + "\nAntworte in höchstens ein paar kurzen Absätzen, ohne Markdown-Formatierung.")
             .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.LOW).build())
             .apply { history.forEach { if (it.fromChild) addUserMessage(it.text) else addAssistantMessage(it.text) } }
@@ -123,14 +105,23 @@ class ClaudeTutor(private val apiKey: () -> String, private val model: () -> Str
         return send(params)
     }
 
-    private fun text(s: String): ContentBlockParam = ContentBlockParam.ofText(TextBlockParam.builder().text(s).build())
-
-    private suspend fun <T> structured(
+    override suspend fun <T> ask(
         profile: Profile,
-        blocks: List<ContentBlockParam>,
+        prompt: String,
         schema: Map<String, Any>,
         serializer: DeserializationStrategy<T>,
+        images: List<ByteArray>,
     ): T {
+        val blocks = images.map { jpeg ->
+            ContentBlockParam.ofImage(
+                ImageBlockParam.builder().source(
+                    Base64ImageSource.builder()
+                        .mediaType(Base64ImageSource.MediaType.IMAGE_JPEG)
+                        .data(Base64.encodeToString(jpeg, Base64.NO_WRAP))
+                        .build()
+                ).build()
+            )
+        } + ContentBlockParam.ofText(TextBlockParam.builder().text(prompt).build())
         val format = JsonOutputFormat.builder()
             .schema(JsonOutputFormat.Schema.builder().additionalProperties(schema.mapValues { JsonValue.from(it.value) }).build())
             .build()
@@ -171,17 +162,11 @@ class ClaudeTutor(private val apiKey: () -> String, private val model: () -> Str
     }
 
     private companion object {
-        fun obj(vararg props: Pair<String, Any>): Map<String, Any> = mapOf(
-            "type" to "object",
-            "properties" to mapOf(*props),
-            "required" to props.map { it.first },
-            "additionalProperties" to false,
-        )
-
-        fun arr(items: Map<String, Any>): Map<String, Any> = mapOf("type" to "array", "items" to items)
-        val str = mapOf<String, Any>("type" to "string")
-        val int = mapOf<String, Any>("type" to "integer")
-        val num = mapOf<String, Any>("type" to "number")
+        val str = Schema.str
+        val int = Schema.int
+        val num = Schema.num
+        fun obj(vararg props: Pair<String, Any>) = Schema.obj(*props)
+        fun arr(items: Map<String, Any>) = Schema.arr(items)
 
         val PAGE_SCHEMA = obj(
             "title" to str,

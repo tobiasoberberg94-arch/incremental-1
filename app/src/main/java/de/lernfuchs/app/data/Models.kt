@@ -16,6 +16,13 @@ data class AppState(
     val reviews: List<Review> = emptyList(),
     val mockExams: List<MockExam> = emptyList(),
     val settings: Settings = Settings(),
+    /** Fach → Lehrplan-Themen des Schuljahres (von den Eltern eingetragen). */
+    val curriculum: Map<String, String> = emptyMap(),
+    /** Termine aus importierten Kalendern (IServ, Familienkalender). */
+    val events: List<CalEvent> = emptyList(),
+    val projects: List<Project> = emptyList(),
+    val drumPatterns: List<DrumPattern> = emptyList(),
+    val vocabResults: List<VocabResult> = emptyList(),
 )
 
 @Serializable
@@ -34,6 +41,10 @@ data class Settings(
     val remindersOn: Boolean = true,
     val reminderHour: Int = 17,
     val newCardsPerDay: Int = 20,
+    /** iCal-Adressen (https), z. B. der IServ-Kalender und der Familienkalender. */
+    val calendarUrls: List<String> = emptyList(),
+    /** Zeitpunkt des letzten erfolgreichen Kalender-Abgleichs (ISO-Datum/Zeit) oder leer. */
+    val calendarSyncedAt: String = "",
 )
 
 /** Echte Klassenarbeit aus dem Schulkalender. */
@@ -111,6 +122,42 @@ data class MockExam(
     val maxPoints: Int get() = tasks.sumOf { it.points }
     val points: Double get() = tasks.sumOf { it.awarded ?: 0.0 }
 }
+
+/** Kalendertermin. `time` ist leer bei ganztägigen Terminen, sonst "HH:mm". `source` ist die iCal-Adresse. */
+@Serializable
+data class CalEvent(val id: String, val title: String, val date: String, val time: String = "", val source: String = "")
+
+/** Eigenes Projekt des Kindes (Referat, Präsentation, AG …) mit daraus erzeugten Dokumenten. */
+@Serializable
+data class Project(
+    val id: String,
+    val title: String,
+    val subject: String = "",
+    val notes: String = "",
+    val created: String,
+    val outputs: List<ProjectOutput> = emptyList(),
+)
+
+@Serializable
+data class ProjectOutput(val id: String, val kind: String, val text: String, val date: String)
+
+/**
+ * Schlagzeug-Übung als Raster: jede Stimme ist eine gleich lange Zeichenkette,
+ * 'x' = Schlag, '-' = Pause, je Zeichen eine Sechzehntel (16 Zeichen = ein 4/4-Takt).
+ */
+@Serializable
+data class DrumPattern(
+    val id: String,
+    val name: String,
+    val bpm: Int = 80,
+    val hihat: String,
+    val snare: String,
+    val bass: String,
+    val tip: String = "",
+)
+
+@Serializable
+data class VocabResult(val date: String, val subject: String, val correct: Int, val total: Int)
 
 val DEFAULT_SUBJECTS = listOf(
     "Mathematik", "Deutsch", "Englisch", "Biologie", "Physik", "Chemie", "Geschichte",
