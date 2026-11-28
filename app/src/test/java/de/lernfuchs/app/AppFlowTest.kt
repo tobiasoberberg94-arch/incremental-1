@@ -27,9 +27,7 @@ import de.lernfuchs.app.data.Profile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
-import org.junit.FixMethodOrder
 import org.junit.Rule
-import org.junit.runners.MethodSorters
 import org.junit.rules.TestRule
 import org.junit.runners.model.Statement
 import org.junit.Test
@@ -41,7 +39,6 @@ import java.time.LocalDate
 
 /** Klickt sich mit einer KI-Attrappe durch die echte Oberfläche. */
 @RunWith(RobolectricTestRunner::class)
-@FixMethodOrder(MethodSorters.NAME_ASCENDING)
 @Config(sdk = [35], qualifiers = "w411dp-h1600dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AppFlowTest {
@@ -57,7 +54,7 @@ class AppFlowTest {
                     base.evaluate()
                 } catch (e: Throwable) {
                     val tree = runCatching { rule.onAllNodes(isRoot()).printToString(maxDepth = 30) }.getOrElse { "(kein UI-Baum: $it)" }
-                    throw AssertionError("${e.message}\nDIAG $notes atFailure=${app.store.state.value.profile}\nUI-Baum:\n$tree", e)
+                    throw AssertionError("${e.message}\nUI-Baum:\n$tree", e)
                 }
             }
         }
@@ -91,20 +88,11 @@ class AppFlowTest {
         override suspend fun chat(profile: Profile, history: List<ChatMsg>) = "Das Simple Past bildest du mit -ed."
     }
 
-    private val notes = StringBuilder()
-    private fun onboardingNodes() = rule.onAllNodesWithText("Hallo, ich bin der Lernfuchs!").fetchSemanticsNodes().size
-
     @Before fun freshState() {
-        notes.append("sameApp=${org.robolectric.RuntimeEnvironment.getApplication() === rule.activity.application}")
-        notes.append(" before=${app.store.state.value.profile}")
         app.tutor = fake
         app.today = { monday }
         app.store.update { AppState() }
         rule.waitForIdle()
-        notes.append(" afterReset=${app.store.state.value.profile} onboardingNodes=${onboardingNodes()}")
-        rule.mainClock.advanceTimeBy(1000)
-        rule.waitForIdle()
-        notes.append(" afterClock=${onboardingNodes()}")
     }
 
     private fun onboard() {

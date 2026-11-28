@@ -12,7 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.lernfuchs.app.ai.ChatMsg
 import de.lernfuchs.app.ai.ClaudeTutor
@@ -60,8 +60,7 @@ sealed interface Screen {
     data object Exams : Screen
 }
 
-class AppVm(app: Application) : AndroidViewModel(app) {
-    val lern = app as LernApp
+class AppVm(val lern: LernApp) : ViewModel() {
     val store get() = lern.store
     val stack = mutableStateListOf<Screen>(Screen.Home)
 

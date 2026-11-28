@@ -49,7 +49,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import android.speech.RecognizerIntent
+import androidx.compose.ui.platform.LocalContext
 import de.lernfuchs.app.AppVm
+import de.lernfuchs.app.LernApp
 import de.lernfuchs.app.MainActivity
 import de.lernfuchs.app.Screen
 
@@ -68,7 +70,8 @@ private val Colors = lightColorScheme(
 
 @Composable
 fun AppRoot(speak: (String) -> Unit) {
-    val vm: AppVm = viewModel()
+    val app = LocalContext.current.applicationContext as LernApp
+    val vm: AppVm = viewModel { AppVm(app) }
     val state by vm.store.state.collectAsState()
     BackHandler(enabled = vm.stack.size > 1) { vm.back() }
 
