@@ -246,6 +246,7 @@ private fun PinGate(vm: AppVm, state: AppState) {
 @Composable
 fun TimetableEditor(vm: AppVm, state: AppState) {
     Page(vm, "Stundenplan") {
+        TimetablePhotoImport(vm, state)
         Muted("Tippe für jeden Tag die Fächer an, die auf dem Stundenplan stehen.")
         WEEKDAYS.forEachIndexed { i, name ->
             val day = i + 1

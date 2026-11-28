@@ -38,6 +38,7 @@ class FakeTutor : Tutor {
         schema: Map<String, Any>,
         serializer: DeserializationStrategy<T>,
         images: List<ByteArray>,
+        pdf: ByteArray?,
     ): T = AppJson.decodeFromString(
         serializer,
         cannedFor(prompt) ?: throw TutorException("Attrappe kennt keine Antwort auf: ${prompt.take(80)}"),

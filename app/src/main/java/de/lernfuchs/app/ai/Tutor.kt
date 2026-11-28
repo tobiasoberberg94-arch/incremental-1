@@ -59,7 +59,8 @@ interface Tutor {
 
     /**
      * Allgemeine Anfrage mit strukturierter Antwort: Die KI antwortet als JSON nach [schema]
-     * (siehe [Schema]), das mit [serializer] gelesen wird. [images] sind optionale JPEG-Fotos.
+     * (siehe [Schema]), das mit [serializer] gelesen wird. [images] sind optionale JPEG-Fotos,
+     * [pdf] ein optionales PDF-Dokument.
      */
     suspend fun <T> ask(
         profile: Profile,
@@ -67,6 +68,7 @@ interface Tutor {
         schema: Map<String, Any>,
         serializer: DeserializationStrategy<T>,
         images: List<ByteArray> = emptyList(),
+        pdf: ByteArray? = null,
     ): T
 
     /** Allgemeine Anfrage mit freier Textantwort (ohne Markdown). */

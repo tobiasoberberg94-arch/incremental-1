@@ -31,6 +31,8 @@ data class Profile(
     val schoolType: String = "Gymnasium",
     val grade: Int = 7,
     val onboarded: Boolean = false,
+    /** Bundesland (für Lehrplan-Vorschläge) oder leer. */
+    val state: String = "",
 )
 
 @Serializable
@@ -45,6 +47,9 @@ data class Settings(
     val calendarUrls: List<String> = emptyList(),
     /** Zeitpunkt des letzten erfolgreichen Kalender-Abgleichs (ISO-Datum/Zeit) oder leer. */
     val calendarSyncedAt: String = "",
+    /** https-Adresse, an die abends der Tagesbericht geschickt wird (z. B. Home-Assistant-Webhook), oder leer. */
+    val reportWebhook: String = "",
+    val reportHour: Int = 19,
 )
 
 /** Echte Klassenarbeit aus dem Schulkalender. */
@@ -167,3 +172,9 @@ val DEFAULT_SUBJECTS = listOf(
 val SCHOOL_TYPES = listOf("Grundschule", "Gymnasium", "Realschule", "Gesamtschule", "Hauptschule", "Oberschule")
 
 val WEEKDAYS = listOf("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag")
+
+val GERMAN_STATES = listOf(
+    "Baden-Württemberg", "Bayern", "Berlin", "Brandenburg", "Bremen", "Hamburg", "Hessen", "Mecklenburg-Vorpommern",
+    "Niedersachsen", "Nordrhein-Westfalen", "Rheinland-Pfalz", "Saarland", "Sachsen", "Sachsen-Anhalt",
+    "Schleswig-Holstein", "Thüringen",
+)

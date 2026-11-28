@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import de.lernfuchs.app.AppVm
 import de.lernfuchs.app.Screen
 import de.lernfuchs.app.data.AppState
+import de.lernfuchs.app.data.GERMAN_STATES
 import de.lernfuchs.app.data.Logic
 import de.lernfuchs.app.data.ReportLogic
 
@@ -50,11 +51,17 @@ fun CurriculumEditor(vm: AppVm, state: AppState) {
     var text by remember(subject) { mutableStateOf(state.curriculum[subject].orEmpty()) }
     Page(vm, "Lehrplan") {
         Muted("Trage je Fach die Themen des Schuljahres ein – zum Beispiel aus dem Kerncurriculum deines Bundeslandes oder dem schulinternen Lehrplan. Der Lernfuchs nutzt sie für Probearbeiten.")
+        Text("Bundesland")
+        SubjectChips(GERMAN_STATES, listOf(state.profile.state)) { land ->
+            vm.store.update { it.copy(profile = it.profile.copy(state = land)) }
+        }
+        Text("Fach")
         SubjectChips(subjects, listOf(subject)) { subject = it }
         OutlinedTextField(
             text, { text = it }, label = { Text("Themen in $subject") }, minLines = 5,
             modifier = Modifier.fillMaxWidth().testTag("curriculum"),
         )
+        CurriculumImport(vm, state, subject) { topics -> text = topics }
         BigButton("Speichern", Blue, enabled = text.trim() != state.curriculum[subject].orEmpty()) {
             vm.store.update { it.copy(curriculum = it.curriculum + (subject to text.trim())) }
         }

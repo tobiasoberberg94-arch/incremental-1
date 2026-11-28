@@ -10,7 +10,9 @@ import com.anthropic.errors.PermissionDeniedException
 import com.anthropic.errors.RateLimitException
 import com.anthropic.errors.UnauthorizedException
 import com.anthropic.models.messages.Base64ImageSource
+import com.anthropic.models.messages.Base64PdfSource
 import com.anthropic.models.messages.ContentBlockParam
+import com.anthropic.models.messages.DocumentBlockParam
 import com.anthropic.models.messages.ImageBlockParam
 import com.anthropic.models.messages.JsonOutputFormat
 import com.anthropic.models.messages.Message
@@ -122,8 +124,16 @@ class ClaudeTutor(private val apiKey: () -> String, private val model: () -> Str
         schema: Map<String, Any>,
         serializer: DeserializationStrategy<T>,
         images: List<ByteArray>,
+        pdf: ByteArray?,
     ): T {
-        val blocks = images.map { jpeg ->
+        val document = listOfNotNull(pdf).map { bytes ->
+            ContentBlockParam.ofDocument(
+                DocumentBlockParam.builder()
+                    .source(Base64PdfSource.builder().data(Base64.encodeToString(bytes, Base64.NO_WRAP)).build())
+                    .build()
+            )
+        }
+        val blocks = document + images.map { jpeg ->
             ContentBlockParam.ofImage(
                 ImageBlockParam.builder().source(
                     Base64ImageSource.builder()
