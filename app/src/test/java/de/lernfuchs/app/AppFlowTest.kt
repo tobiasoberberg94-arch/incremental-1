@@ -26,16 +26,15 @@ import de.lernfuchs.app.data.MockExam
 import de.lernfuchs.app.data.Profile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.FixMethodOrder
 import org.junit.Rule
 import org.junit.runners.MethodSorters
-import org.junit.rules.ExternalResource
 import org.junit.rules.TestRule
 import org.junit.runners.model.Statement
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
@@ -47,15 +46,6 @@ import java.time.LocalDate
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AppFlowTest {
     private val fake = FakeTutor()
-
-    /** Läuft vor dem Start der Activity: frischer Zustand, KI-Attrappe, festes Datum. */
-    @get:Rule(order = 0) val prepare = object : ExternalResource() {
-        override fun before() {
-            app.tutor = fake
-            app.today = { monday }
-            app.store.update { AppState() }
-        }
-    }
 
     @get:Rule(order = 1) val rule = createAndroidComposeRule<MainActivity>()
 
@@ -73,7 +63,8 @@ class AppFlowTest {
         }
     }
 
-    private val app get() = RuntimeEnvironment.getApplication() as LernApp
+    /** Die App-Instanz, an der die laufende Oberfläche hängt. */
+    private val app get() = rule.activity.application as LernApp
     private val monday = LocalDate.of(2026, 11, 30)
     class FakeTutor : Tutor {
         var fail = false
@@ -98,6 +89,13 @@ class AppFlowTest {
         }
 
         override suspend fun chat(profile: Profile, history: List<ChatMsg>) = "Das Simple Past bildest du mit -ed."
+    }
+
+    @Before fun freshState() {
+        app.tutor = fake
+        app.today = { monday }
+        app.store.update { AppState() }
+        rule.waitForIdle()
     }
 
     private fun onboard() {
