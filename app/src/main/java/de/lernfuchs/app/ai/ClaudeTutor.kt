@@ -105,6 +105,17 @@ class ClaudeTutor(private val apiKey: () -> String, private val model: () -> Str
         return send(params)
     }
 
+    /** Längere freie Texte (Dokumente, Coaching) – ohne die Kürze-Vorgabe des Chats. */
+    override suspend fun askText(profile: Profile, prompt: String): String = send(
+        MessageCreateParams.builder()
+            .model(model())
+            .maxTokens(16000L)
+            .system(persona(profile) + "\nSchreibe ohne Markdown-Formatierung. Wenn ein Dokument verlangt ist, liefere es vollständig.")
+            .outputConfig(OutputConfig.builder().effort(OutputConfig.Effort.MEDIUM).build())
+            .addUserMessage(prompt)
+            .build()
+    )
+
     override suspend fun <T> ask(
         profile: Profile,
         prompt: String,
