@@ -1,6 +1,8 @@
 package de.lernfuchs.app
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -24,8 +26,8 @@ import de.lernfuchs.app.data.MockExam
 import de.lernfuchs.app.data.Profile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
+import org.junit.rules.ExternalResource
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -39,12 +41,21 @@ import java.time.LocalDate
 @Config(sdk = [35], qualifiers = "w411dp-h1600dp-xxhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class AppFlowTest {
-    @get:Rule val rule = createAndroidComposeRule<MainActivity>()
+    private val fake = FakeTutor()
+
+    /** Läuft vor dem Start der Activity: frischer Zustand, KI-Attrappe, festes Datum. */
+    @get:Rule(order = 0) val prepare = object : ExternalResource() {
+        override fun before() {
+            app.tutor = fake
+            app.today = { monday }
+            app.store.update { AppState() }
+        }
+    }
+
+    @get:Rule(order = 1) val rule = createAndroidComposeRule<MainActivity>()
 
     private val app get() = RuntimeEnvironment.getApplication() as LernApp
     private val monday = LocalDate.of(2026, 11, 30)
-    private val fake = FakeTutor()
-
     class FakeTutor : Tutor {
         var fail = false
         var gradedAnswers: List<String> = emptyList()
@@ -70,15 +81,12 @@ class AppFlowTest {
         override suspend fun chat(profile: Profile, history: List<ChatMsg>) = "Das Simple Past bildest du mit -ed."
     }
 
-    @Before fun setUp() {
-        app.tutor = fake
-        app.today = { monday }
-        app.store.update { AppState() }
-        rule.waitForIdle()
-    }
-
     private fun onboard() {
-        rule.onNodeWithTag("name").performTextInput("Julian")
+        try {
+            rule.onNodeWithTag("name").performTextInput("Julian")
+        } catch (e: AssertionError) {
+            throw AssertionError("Startbildschirm fehlt. UI-Baum:\n" + rule.onAllNodes(isRoot()).printToString(), e)
+        }
         rule.onNodeWithText("Los geht's").performClick()
     }
 
