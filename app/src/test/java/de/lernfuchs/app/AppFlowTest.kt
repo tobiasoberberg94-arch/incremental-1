@@ -28,6 +28,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.rules.ExternalResource
+import org.junit.rules.TestRule
+import org.junit.runners.model.Statement
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -53,6 +55,20 @@ class AppFlowTest {
     }
 
     @get:Rule(order = 1) val rule = createAndroidComposeRule<MainActivity>()
+
+    /** Hängt bei einem Fehlschlag den sichtbaren UI-Baum an die Fehlermeldung an. */
+    @get:Rule(order = 2) val dumpOnFailure = TestRule { base, _ ->
+        object : Statement() {
+            override fun evaluate() {
+                try {
+                    base.evaluate()
+                } catch (e: Throwable) {
+                    val tree = runCatching { rule.onAllNodes(isRoot()).printToString(maxDepth = 30) }.getOrElse { "(kein UI-Baum: $it)" }
+                    throw AssertionError("${e.message}\nUI-Baum:\n$tree", e)
+                }
+            }
+        }
+    }
 
     private val app get() = RuntimeEnvironment.getApplication() as LernApp
     private val monday = LocalDate.of(2026, 11, 30)
@@ -82,11 +98,7 @@ class AppFlowTest {
     }
 
     private fun onboard() {
-        try {
-            rule.onNodeWithTag("name").performTextInput("Julian")
-        } catch (e: AssertionError) {
-            throw AssertionError("Startbildschirm fehlt. UI-Baum:\n" + rule.onAllNodes(isRoot()).printToString(), e)
-        }
+        rule.onNodeWithTag("name").performTextInput("Julian")
         rule.onNodeWithText("Los geht's").performClick()
     }
 
