@@ -20,8 +20,11 @@ import de.lernfuchs.app.LernApp
 import de.lernfuchs.app.MainActivity
 import de.lernfuchs.app.R
 import de.lernfuchs.app.data.AppState
+import de.lernfuchs.app.data.CalendarSync
+import de.lernfuchs.app.data.Ics
 import de.lernfuchs.app.data.Logic
 import de.lernfuchs.app.data.Settings
+import kotlinx.coroutines.runBlocking
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -57,6 +60,8 @@ object Reminders {
                 else -> "In $days Tagen ist ${exam.subject}-Arbeit – Zeit für eine Probearbeit."
             }
         }
+        // Termine von heute aus den importierten Kalendern kurz mit nennen.
+        Ics.todayLine(state, today)?.let { parts += it }
         return parts.joinToString(" ").ifEmpty { null }
     }
 
@@ -86,6 +91,10 @@ object Reminders {
 class ReminderWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         val app = applicationContext as LernApp
+        // Erst die Kalender auffrischen (doWork läuft schon im Hintergrund); ohne Netz bleibt es beim alten Stand.
+        if (app.store.state.value.settings.calendarUrls.isNotEmpty()) {
+            runCatching { runBlocking { CalendarSync.sync(app.store, LocalDate.now()) } }
+        }
         Reminders.message(app.store.state.value, LocalDate.now())?.let { Reminders.notify(app, it) }
         return Result.success()
     }
