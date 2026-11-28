@@ -8,6 +8,7 @@ import de.lernfuchs.app.data.Logic
 import de.lernfuchs.app.data.QuizAnswer
 import de.lernfuchs.app.data.QuizQuestion
 import de.lernfuchs.app.data.ReportLogic
+import de.lernfuchs.app.data.ReportSender
 import de.lernfuchs.app.data.Review
 import de.lernfuchs.app.data.Settings
 import de.lernfuchs.app.data.Store
@@ -201,6 +202,35 @@ class LogicTest {
         assertTrue(text, "Noch unsicher: front a (Englisch)" in text && "front b" !in text)
         assertTrue(text, "Quiz des Tages: falsch" in text)
         assertTrue(text, "Mathematik am 04.12. (in 4 Tagen)" in text)
+    }
+
+    @Test fun `report webhook only accepts https and sends title, message and date as json`() {
+        assertTrue(ReportSender.validUrl("https://ha.example.org/api/webhook/abc"))
+        listOf("http://ha.example.org/x", "ha.example.org", "", "ftp://x.de/y").forEach { assertTrue(it, !ReportSender.validUrl(it)) }
+
+        val sent = mutableListOf<Pair<String, String>>()
+        val original = ReportSender.post
+        try {
+            ReportSender.post = { url, json -> sent += url to json }
+            val state = AppState(
+                profile = de.lernfuchs.app.data.Profile("Julian", onboarded = true),
+                settings = Settings(reportWebhook = " https://ha.example.org/api/webhook/abc "),
+            )
+            assertNull(ReportSender.send(state, monday))
+            assertEquals("https://ha.example.org/api/webhook/abc", sent.single().first)
+            val json = AppJson.parseToJsonElement(sent.single().second) as kotlinx.serialization.json.JsonObject
+            assertEquals("\"Lernfuchs – Tagesbericht Julian\"", json["title"].toString())
+            assertTrue(json["message"].toString(), "Heute wurde noch nicht gelernt." in json["message"].toString())
+            assertEquals("\"2026-11-30\"", json["date"].toString())
+
+            // Unsichere Adresse: nichts wird gesendet. Fehler beim Senden: verständliche Meldung statt Absturz.
+            assertTrue(ReportSender.send(state.copy(settings = Settings(reportWebhook = "http://x.de")), monday)!!.contains("https"))
+            assertEquals(1, sent.size)
+            ReportSender.post = { _, _ -> throw IllegalStateException("Antwort 404") }
+            assertTrue(ReportSender.send(state, monday)!!.contains("Antwort 404"))
+        } finally {
+            ReportSender.post = original
+        }
     }
 
     @Test fun `pin hash is stable and differs per pin`() {

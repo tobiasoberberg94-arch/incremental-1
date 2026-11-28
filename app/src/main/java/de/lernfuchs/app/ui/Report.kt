@@ -27,6 +27,12 @@ import de.lernfuchs.app.data.AppState
 import de.lernfuchs.app.data.GERMAN_STATES
 import de.lernfuchs.app.data.Logic
 import de.lernfuchs.app.data.ReportLogic
+import de.lernfuchs.app.data.ReportSender
+import de.lernfuchs.app.notify.Reminders
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Zusätzliche Einträge im Elternbereich. */
 @Composable
@@ -86,6 +92,39 @@ fun DailyReport(vm: AppVm, state: AppState) {
             runCatching { context.startActivity(Intent.createChooser(send, "Tagesbericht teilen")) }
                 .onFailure { vm.error = "Auf diesem Gerät gibt es keine App zum Teilen." }
         }
-        Muted("Der Bericht verlässt das Gerät nur, wenn du ihn hier teilst.")
+        SectionTitle("Automatisch aufs Eltern-Handy")
+        Muted("Trage eine https-Adresse ein, die Nachrichten weiterleitet – zum Beispiel einen Webhook deines Home Assistant. Der Lernfuchs schickt den Bericht dann jeden Abend als JSON mit den Feldern „title“, „message“ und „date“ dorthin.")
+        var url by rememberSaveable { mutableStateOf(state.settings.reportWebhook) }
+        var status by remember { mutableStateOf<String?>(null) }
+        val scope = rememberCoroutineScope()
+        fun save(change: (de.lernfuchs.app.data.Settings) -> de.lernfuchs.app.data.Settings) {
+            vm.store.update { it.copy(settings = change(it.settings)) }
+            Reminders.schedule(context, vm.store.state.value.settings)
+        }
+        OutlinedTextField(
+            url, { url = it; status = null }, label = { Text("Webhook-Adresse (https://…)") }, singleLine = true,
+            isError = url.isNotBlank() && !ReportSender.validUrl(url),
+            modifier = Modifier.fillMaxWidth().testTag("webhook"),
+        )
+        Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(enabled = url.isBlank() || ReportSender.validUrl(url), onClick = {
+                save { it.copy(reportWebhook = url.trim()) }
+                status = if (url.isBlank()) "Automatischer Versand ist aus." else "Gespeichert."
+            }) { Text("Adresse speichern") }
+            OutlinedButton(enabled = ReportSender.validUrl(state.settings.reportWebhook), onClick = {
+                status = "Wird gesendet …"
+                scope.launch {
+                    val error = withContext(Dispatchers.IO) { ReportSender.send(vm.store.state.value, vm.today()) }
+                    status = error ?: "Testbericht wurde gesendet."
+                }
+            }) { Text("Jetzt senden") }
+        }
+        status?.let { Muted(it) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp)) {
+            Text("Versand um ${state.settings.reportHour}:00 Uhr", Modifier.weight(1f))
+            OutlinedButton(onClick = { save { it.copy(reportHour = (it.reportHour + 23) % 24) } }) { Text("−") }
+            OutlinedButton(onClick = { save { it.copy(reportHour = (it.reportHour + 1) % 24) } }) { Text("+") }
+        }
+        Muted("Der Bericht verlässt das Gerät nur, wenn du ihn teilst oder hier eine Adresse hinterlegst. Er geht ausschließlich an diese Adresse.")
     }
 }

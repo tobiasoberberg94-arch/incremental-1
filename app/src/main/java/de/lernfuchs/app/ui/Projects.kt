@@ -79,7 +79,8 @@ fun Projects(vm: AppVm, state: AppState) {
         }
 
         if (!adding) {
-            BigButton("➕ Neues Projekt", Purple) { adding = true }
+            if (vm.trialMode) Muted("Im Probemodus kannst du dich umsehen; neue Projekte werden nicht angelegt, damit die Liste deines Kindes sauber bleibt.")
+            BigButton("➕ Neues Projekt", Purple, enabled = !vm.trialMode) { adding = true }
         } else {
             AccentCard(Purple, "Neues Projekt", "🗂️") {
                 OutlinedTextField(

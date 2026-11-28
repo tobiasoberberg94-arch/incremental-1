@@ -19,7 +19,7 @@ Eltern sehen im PIN-geschützten Bereich den Lernstand.
 | **Schlagzeug** | Noten fotografieren → Erklärung und Übungsraster (Hi-Hat, Snare, Bass); neue Übungen dazu (KI oder Offline-Varianten), Anhören mit wählbarem Tempo. |
 | **Fragen** | Chat mit dem Tutor („Erklär mir das Simple Past“), Spracheingabe und Vorlesen. |
 | **Mein Stoff** | Alles Gelernte nach Fach, eigene Karten anlegen, Stoff wieder löschen. |
-| **Eltern** | PIN-geschützt: Lernstand (Serie, Wochenverlauf, Trefferquote je Fach, Probearbeiten), Tagesbericht zum Teilen, Lehrplan-Themen je Fach, Kalender-Adressen, Stundenplan, Klassenarbeiten, KI-Zugang, Erinnerungen, Sicherung. Im Probemodus können Eltern alles ausprobieren, ohne den Lernstand zu verändern. |
+| **Eltern** | PIN-geschützt: Lernstand (Serie, Wochenverlauf, Trefferquote je Fach, Probearbeiten), Tagesbericht zum Teilen oder automatisch per Webhook aufs Eltern-Handy, Lehrplan-Themen je Fach (aus PDF, Adresse oder als KI-Vorschlag), Stundenplan per Foto einlesen, Kalender-Adressen, Stundenplan, Klassenarbeiten, KI-Zugang, Erinnerungen, Sicherung. Im Probemodus können Eltern alles ausprobieren, ohne den Lernstand zu verändern. |
 | **Erinnerungen** | Tägliche Benachrichtigung zur gewählten Uhrzeit: offene Karten, offenes Quiz, Klassenarbeit in den nächsten 7 Tagen. |
 
 ## Einrichten
@@ -34,6 +34,12 @@ Ohne API-Schlüssel funktionieren selbst angelegte Karteikarten, das Üben und d
 Probearbeiten, Projekt-Dokumente, das Auswerten von Schlagzeugnoten und der Chat brauchen die KI. Vokabeltest, Kalender-Abgleich und
 Schlagzeug-Übungen (Starter und Offline-Varianten) funktionieren ohne.
 
+### Tagesbericht automatisch erhalten (z. B. mit Home Assistant)
+
+Unter **Eltern → Tagesbericht** lässt sich eine https-Adresse hinterlegen. Die App schickt den Bericht dann jeden Abend
+per `POST` als JSON dorthin: `{"title": "…", "message": "…", "date": "2026-11-30"}`. In Home Assistant genügt eine
+Automation mit Webhook-Auslöser, die `{{ trigger.json.message }}` als Benachrichtigung an die Eltern-Handys schickt.
+
 ## Datenschutz
 
 - Lernstand, Stundenplan und Termine liegen ausschließlich im App-eigenen Speicher auf dem Gerät
@@ -42,6 +48,7 @@ Schlagzeug-Übungen (Starter und Offline-Varianten) funktionieren ohne.
   gespeichert wird nur das selbst formulierte Lernmaterial.
 - Der API-Schlüssel wird mit einem Schlüssel aus dem Android Keystore verschlüsselt.
 - Kalender-Adressen werden nur auf dem Gerät gespeichert und direkt von dort abgerufen (nur https).
+- Der Tagesbericht verlässt das Gerät nur, wenn er geteilt wird oder eine Webhook-Adresse hinterlegt ist (nur https).
 - Im Elternbereich lässt sich der Lernstand als JSON-Datei sichern und wiederherstellen.
 
 ## Bauen

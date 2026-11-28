@@ -11,7 +11,9 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
@@ -23,6 +25,7 @@ import de.lernfuchs.app.data.AppState
 import de.lernfuchs.app.data.CalendarSync
 import de.lernfuchs.app.data.Ics
 import de.lernfuchs.app.data.Logic
+import de.lernfuchs.app.data.ReportSender
 import de.lernfuchs.app.data.Settings
 import kotlinx.coroutines.runBlocking
 import java.time.Duration
@@ -33,9 +36,11 @@ import java.util.concurrent.TimeUnit
 object Reminders {
     private const val WORK = "daily-reminder"
     private const val CHANNEL = "lernen"
+    private const val REPORT_WORK = "daily-report"
 
     fun schedule(context: Context, settings: Settings) {
         val wm = runCatching { WorkManager.getInstance(context) }.getOrNull() ?: return
+        scheduleReport(wm, settings)
         if (!settings.remindersOn) { wm.cancelUniqueWork(WORK); return }
         val now = LocalDateTime.now()
         var next = now.toLocalDate().atTime(settings.reminderHour, 0)
@@ -44,6 +49,19 @@ object Reminders {
             .setInitialDelay(Duration.between(now, next).toMinutes(), TimeUnit.MINUTES)
             .build()
         wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, request)
+    }
+
+    /** Abendlicher Versand des Tagesberichts an die hinterlegte Adresse – nur mit Netz, nur wenn eine Adresse gesetzt ist. */
+    private fun scheduleReport(wm: WorkManager, settings: Settings) {
+        if (!ReportSender.validUrl(settings.reportWebhook)) { wm.cancelUniqueWork(REPORT_WORK); return }
+        val now = LocalDateTime.now()
+        var next = now.toLocalDate().atTime(settings.reportHour, 0)
+        if (!next.isAfter(now)) next = next.plusDays(1)
+        val request = PeriodicWorkRequestBuilder<ReportWorker>(1, TimeUnit.DAYS)
+            .setInitialDelay(Duration.between(now, next).toMinutes(), TimeUnit.MINUTES)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        wm.enqueueUniquePeriodicWork(REPORT_WORK, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
     /** Text der Tages-Erinnerung, oder null, wenn es heute nichts zu sagen gibt. */
@@ -96,6 +114,15 @@ class ReminderWorker(context: Context, params: WorkerParameters) : Worker(contex
             runCatching { runBlocking { CalendarSync.sync(app.store, LocalDate.now()) } }
         }
         Reminders.message(app.store.state.value, LocalDate.now())?.let { Reminders.notify(app, it) }
+        return Result.success()
+    }
+}
+
+class ReportWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    override fun doWork(): Result {
+        val app = applicationContext as LernApp
+        // Ein fehlgeschlagener Versand wird nicht nachgeholt – morgen kommt der nächste Bericht.
+        ReportSender.send(app.store.state.value, LocalDate.now())
         return Result.success()
     }
 }
