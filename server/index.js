@@ -102,7 +102,17 @@ app.post('/api/pin/check', (req, res) => {
 
 app.put('/api/config', requirePin, (req, res) => {
   const cfg = getDb().config;
-  const allowed = ['familyName', 'location', 'calendars', 'screensaverMinutes', 'photoSeconds', 'nightMode', 'ring', 'settingsPin', 'weekStartsMonday'];
+  const allowed = ['familyName', 'location', 'calendars', 'screensaverMinutes', 'photoSeconds', 'nightMode', 'ring', 'settingsPin', 'weekStartsMonday', 'streaming'];
+  if (req.body.streaming !== undefined) {
+    const list = Array.isArray(req.body.streaming) ? req.body.streaming : [];
+    const bad = list.find((s) => !/^https:\/\//i.test(String(s?.url || '')));
+    if (bad) return res.status(400).json({ error: `Adresse muss mit https:// beginnen: ${bad?.name || ''}` });
+    req.body.streaming = list.map((s) => ({
+      id: String(s.id || newId()), name: String(s.name || 'Streaming').slice(0, 40), url: String(s.url),
+      android: /^[\w.]*$/.test(s.android || '') ? s.android || '' : '', color: /^#[0-9a-f]{6}$/i.test(s.color || '') ? s.color : '#3d5a80',
+      enabled: s.enabled !== false,
+    }));
+  }
   const before = JSON.stringify(cfg.calendars);
   Object.assign(cfg, pick(req.body, allowed));
   for (const c of cfg.calendars) if (!c.id) c.id = newId();

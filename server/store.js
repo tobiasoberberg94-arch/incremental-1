@@ -18,6 +18,16 @@ const DEFAULTS = {
     ring: { showMotion: true, chime: true },
     settingsPin: '',
     weekStartsMonday: true,
+    // Streaming-Kacheln. android = Paketname der App (öffnet auf Android-Tablets direkt die App)
+    streaming: [
+      { id: 'youtube', name: 'YouTube', url: 'https://www.youtube.com/', android: 'com.google.android.youtube', color: '#e62117', enabled: true },
+      { id: 'netflix', name: 'Netflix', url: 'https://www.netflix.com/browse', android: 'com.netflix.mediaclient', color: '#b20710', enabled: true },
+      { id: 'prime', name: 'Prime Video', url: 'https://www.primevideo.com/', android: 'com.amazon.avod.thirdpartyclient', color: '#1a98ff', enabled: true },
+      { id: 'twitch', name: 'Twitch', url: 'https://www.twitch.tv/', android: 'tv.twitch.android.app', color: '#9146ff', enabled: true },
+      { id: 'disney', name: 'Disney+', url: 'https://www.disneyplus.com/', android: 'com.disney.disneyplus', color: '#0e47a1', enabled: false },
+      { id: 'ard', name: 'ARD Mediathek', url: 'https://www.ardmediathek.de/', android: '', color: '#004b8d', enabled: false },
+      { id: 'zdf', name: 'ZDF Mediathek', url: 'https://www.zdf.de/', android: '', color: '#fa7d19', enabled: false },
+    ],
   },
   members: [
     { id: 'm1', name: 'Mama', color: '#e76f51', emoji: '🌻' },

@@ -16,6 +16,8 @@ echo "    Benutzer: $APP_USER"
 echo "==> Systempakete installieren (ffmpeg, Emoji-Schrift, Chromium, wlr-randr)"
 sudo apt-get update
 sudo apt-get install -y ffmpeg fonts-noto-color-emoji curl ca-certificates wlr-randr
+# Widevine (Kopierschutz) – nötig für Netflix, Prime Video & Disney+ im Browser
+sudo apt-get install -y libwidevinecdm0 || echo "    (libwidevinecdm0 nicht verfügbar – Netflix/Prime laufen dann nicht im Browser)"
 if ! command -v chromium >/dev/null && ! command -v chromium-browser >/dev/null; then
   sudo apt-get install -y chromium || sudo apt-get install -y chromium-browser
 fi
@@ -47,6 +49,7 @@ systemctl --no-pager --lines=5 status familien-display || true
 # ---------- Kiosk ----------
 echo "==> Kiosk-Modus (Chromium im Vollbild beim Start)"
 chmod +x "$APP_DIR/pi/kiosk.sh" "$APP_DIR/pi/display.sh"
+chown -R "$APP_USER": "$APP_DIR/pi/kiosk-extension"
 # labwc (Standard ab Raspberry Pi OS Bookworm, Ende 2024)
 LABWC_DIR="$APP_HOME/.config/labwc"
 sudo -u "$APP_USER" mkdir -p "$LABWC_DIR"

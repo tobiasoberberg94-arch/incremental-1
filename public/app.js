@@ -80,6 +80,10 @@ async function safe(fn) {
 const params = new URLSearchParams(location.search);
 if (params.has('kiosk')) localStorage.setItem('kiosk', params.get('kiosk') === '0' ? '0' : '1');
 const KIOSK = localStorage.getItem('kiosk') === '1';
+const IS_ANDROID = /Android/i.test(navigator.userAgent);
+const IS_IOS = /iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+// Eigene Bildschirmtastatur nur am Pi/PC – Tablets & Handys haben ihre eigene
+const USE_OSK = KIOSK && !IS_ANDROID && !IS_IOS;
 if (KIOSK) document.body.classList.add('kiosk');
 
 const state = {
@@ -192,6 +196,7 @@ const VIEWS = [
   { id: 'meals', ico: '🍽️', label: 'Essen' },
   { id: 'lists', ico: '🛒', label: 'Listen' },
   { id: 'camera', ico: '🔔', label: 'Tür', when: () => state.ring.status !== 'off' },
+  { id: 'tv', ico: '📺', label: 'Streaming', when: () => (state.config?.streaming || []).some((s) => s.enabled) },
   { id: 'photos', ico: '🖼️', label: 'Fotos' },
   { id: 'settings', ico: '⚙️', label: 'Optionen', bottom: true },
 ];
@@ -276,7 +281,7 @@ function render() {
   pendingRender = false;
   const view = $('#view');
   const scroll = view.scrollTop;
-  const fn = { calendar: renderCalendar, tasks: renderTasks, meals: renderMeals, lists: renderLists, camera: renderCamera, photos: renderPhotos, settings: renderSettings }[session.view] || renderCalendar;
+  const fn = { tv: renderStreaming, calendar: renderCalendar, tasks: renderTasks, meals: renderMeals, lists: renderLists, camera: renderCamera, photos: renderPhotos, settings: renderSettings }[session.view] || renderCalendar;
   put(view, ...[fn()].flat());
   view.scrollTop = scroll;
 }
@@ -851,6 +856,47 @@ function onRingEvent(evt) {
 }
 
 // ------------------------------------------------------------
+// Streaming (YouTube, Netflix, Prime Video, Twitch …)
+// ------------------------------------------------------------
+function streamingHref(s) {
+  // Android: direkt die installierte App öffnen, sonst Webseite
+  if (IS_ANDROID && s.android) {
+    const u = new URL(s.url);
+    return `intent://${u.host}${u.pathname}${u.search}#Intent;scheme=https;package=${s.android};S.browser_fallback_url=${encodeURIComponent(s.url)};end`;
+  }
+  return s.url;
+}
+
+function openStreaming(s) {
+  if (IS_ANDROID || IS_IOS) {
+    location.href = streamingHref(s); // öffnet die App (zurück mit der Zurück-Geste)
+  } else if (KIOSK) {
+    // Wanddisplay (Pi/PC): im selben Fenster öffnen – die Kiosk-Erweiterung blendet
+    // einen 🏠-Knopf ein und springt beim Klingeln automatisch zurück
+    location.href = s.url;
+  } else {
+    window.open(s.url, '_blank', 'noopener');
+  }
+}
+
+function renderStreaming() {
+  const list = (state.config.streaming || []).filter((s) => s.enabled);
+  const extMissing = USE_OSK && document.documentElement.dataset.kioskExt !== '1';
+  return [
+    h('div', { class: 'toolbar' }, h('h2', {}, 'Streaming')),
+    extMissing ? h('div', { class: 'card', style: { padding: '14px 18px', marginBottom: '16px' } },
+      '⚠️ Die Kiosk-Erweiterung ist nicht aktiv. Ohne sie fehlt in Netflix & Co. der 🏠-Knopf zurück zum Kalender. Siehe README → Streaming.') : null,
+    h('div', { class: 'stream-grid' }, list.map((s) => h('button', { class: 'stream-tile', '--c': s.color, onclick: () => openStreaming(s) },
+      h('span', { class: 'st-name' }, s.name),
+      h('span', { class: 'st-host' }, new URL(s.url).host.replace(/^www\./, ''))))),
+    h('p', { class: 'muted', style: { marginTop: '18px', fontSize: '14px' } },
+      IS_ANDROID ? 'Die Kacheln öffnen die installierten Apps. Zurück zum Kalender: Zurück-Geste bzw. Zurück-Taste.'
+        : KIOSK ? 'Zurück zum Kalender über den 🏠-Knopf oben links. Klingelt es, springt das Display automatisch zurück und zeigt die Kamera.'
+          : 'Öffnet den Dienst in einem neuen Tab.'),
+  ];
+}
+
+// ------------------------------------------------------------
 // Fotos
 // ------------------------------------------------------------
 function uploadPhotos(files) {
@@ -918,6 +964,7 @@ function renderSettings() {
       settingsCalendars(cfg, saveCfg),
       settingsRing(),
       settingsDisplay(cfg, saveCfg),
+      settingsStreaming(cfg, saveCfg),
       settingsPhones()),
   ];
 }
@@ -1079,6 +1126,26 @@ function settingsDisplay(cfg, saveCfg) {
     } }, 'Speichern'),
     h('p', { class: 'help', style: { marginTop: '14px' } }, KIOSK ? 'Dieses Gerät läuft im Display-Modus.' : 'Dieses Gerät ist kein Wanddisplay.', ' ',
       h('a', { href: KIOSK ? '/?kiosk=0' : '/?kiosk=1' }, KIOSK ? 'Display-Modus beenden' : 'Als Wanddisplay nutzen')));
+}
+
+function settingsStreaming(cfg, saveCfg) {
+  const list = cfg.streaming || [];
+  const update = (i, patch) => saveCfg({ streaming: list.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
+  const name = h('input', { class: 'field', placeholder: 'Name, z. B. Spotify' });
+  const url = h('input', { class: 'field', placeholder: 'https://…' });
+  return h('section', { class: 'card' },
+    h('h3', {}, '📺 Streaming'),
+    h('p', { class: 'help' }, 'Welche Dienste als Kachel erscheinen. Angemeldet wird man einmalig im jeweiligen Dienst bzw. in der App.'),
+    list.map((s, i) => h('label', { class: 'inline' },
+      h('input', { type: 'checkbox', checked: s.enabled, onchange: (e) => update(i, { enabled: e.target.checked }) }),
+      h('span', { class: 'swatch', '--c': s.color, style: { width: '18px', height: '18px' } }), s.name,
+      ['youtube', 'netflix', 'prime', 'twitch', 'disney', 'ard', 'zdf'].includes(s.id) ? null
+        : h('button', { class: 'btn ghost', style: { marginLeft: 'auto', minHeight: '36px' }, onclick: (e) => { e.preventDefault(); saveCfg({ streaming: list.filter((_, j) => j !== i) }); } }, '🗑️'))),
+    h('form', { class: 'row', onsubmit: (e) => {
+      e.preventDefault();
+      if (!name.value.trim() || !url.value.trim()) return;
+      saveCfg({ streaming: [...list, { name: name.value.trim(), url: url.value.trim(), color: COLORS[list.length % COLORS.length], enabled: true }] });
+    } }, h('div', { class: 'grow' }, name), h('div', { class: 'grow' }, url), h('button', { class: 'btn' }, '+')));
 }
 
 function settingsPhones() {
@@ -1256,7 +1323,7 @@ function insert(text) {
 function hideOsk() {
   $('#osk').hidden = true; document.body.classList.remove('osk-open'); oskTarget = null;
 }
-if (KIOSK) {
+if (USE_OSK) {
   document.addEventListener('focusin', (e) => {
     const el = e.target;
     const textLike = (el.tagName === 'INPUT' && /^(text|search|password|number|email|url|)$/.test(el.type)) || el.tagName === 'TEXTAREA';
@@ -1313,6 +1380,11 @@ async function boot() {
     return setTimeout(boot, 5000);
   }
   renderNav(); renderTopbar(); render();
+  if (params.get('ring') === '1') {
+    history.replaceState(null, '', location.pathname);
+    const last = state.ring.history.find((e) => e.kind === 'ding');
+    if (last && Date.now() - new Date(last.at) < 3 * 60 * 1000) { if (KIOSK) chime(); showRingOverlay(last); }
+  }
   await Promise.all([loadWeather(), loadPhotos(), loadEvents().catch((e) => toast(e.message))]);
   renderTopbar(); render();
   connectStream();

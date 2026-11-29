@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "Familien-Display Kiosk",
+  "version": "1.0.0",
+  "description": "Zeigt beim Streaming einen Knopf zurück zum Familien-Display und springt beim Klingeln automatisch zurück.",
+  "background": { "service_worker": "background.js" },
+  "host_permissions": ["http://localhost/*", "http://127.0.0.1/*"],
+  "content_scripts": [
+    {
+      "matches": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "all_frames": false
+    }
+  ]
+}

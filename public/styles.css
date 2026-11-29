@@ -213,6 +213,18 @@ body.night .task-col-head .stars { background: #3a3315; color: #f1d27a; }
 .history .h-item { display: flex; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); }
 .history .h-item:last-child { border: 0; }
 
+/* ---------- Streaming ---------- */
+.stream-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
+.stream-tile {
+  border: 0; border-radius: 24px; aspect-ratio: 16 / 9; background: var(--c); color: #fff; box-shadow: var(--shadow);
+  display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; padding: 20px 22px; text-align: left;
+  background-image: linear-gradient(160deg, rgba(255,255,255,.18), rgba(0,0,0,.25));
+  background-color: var(--c); transition: transform .12s;
+}
+.stream-tile:active { transform: scale(.97); }
+.stream-tile .st-name { font-size: 30px; font-weight: 800; letter-spacing: -.5px; }
+.stream-tile .st-host { font-size: 14px; opacity: .8; }
+
 /* ---------- Fotos ---------- */
 .photo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; }
 .photo-grid .ph { position: relative; aspect-ratio: 1; border-radius: 14px; overflow: hidden; background: var(--line); }
@@ -328,6 +340,10 @@ body.osk-open .modal { max-height: calc(100dvh - 320px); }
   .mcell { min-height: 64px; }
   .mev { font-size: 0; height: 6px; padding: 0; }
   .settings, .cams { grid-template-columns: 1fr; }
+  .stream-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .stream-tile { border-radius: 16px; padding: 12px 14px; }
+  .stream-tile .st-name { font-size: 18px; }
+  .stream-tile .st-host { display: none; }
   .modal .two { grid-template-columns: 1fr; }
   .fab { bottom: calc(86px + env(safe-area-inset-bottom)); right: 18px; width: 58px; height: 58px; font-size: 30px; }
   #ring-overlay h2 { font-size: 26px; }

@@ -42,6 +42,16 @@ function writeToken(refreshToken) {
   fs.writeFileSync(TOKEN_FILE, JSON.stringify({ refreshToken, updatedAt: new Date().toISOString() }), { mode: 0o600 });
 }
 
+// ffmpeg aus dem System nutzen (Raspberry Pi: apt, Android: Termux), sonst das mitgelieferte
+function findFfmpeg() {
+  if (process.env.FFMPEG_PATH) return process.env.FFMPEG_PATH;
+  for (const dir of (process.env.PATH || '').split(path.delimiter)) {
+    const candidate = path.join(dir, 'ffmpeg');
+    try { fs.accessSync(candidate, fs.constants.X_OK); return candidate; } catch {}
+  }
+  return undefined;
+}
+
 function pushHistory(evt) {
   state.history.unshift(evt);
   state.history.length = Math.min(state.history.length, 30);
@@ -64,6 +74,7 @@ export async function initRing(onEvent) {
       controlCenterDisplayName: 'Familien-Display',
       cameraStatusPollingSeconds: 30,
       avoidSnapshotBatteryDrain: true,
+      ffmpegPath: findFfmpeg(),
     });
     api.onRefreshTokenUpdated.subscribe(({ newRefreshToken }) => writeToken(newRefreshToken));
     state.cameras = await api.getCameras();
