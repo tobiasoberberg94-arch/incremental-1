@@ -1,0 +1,21 @@
+{
+  "name": "familien-display",
+  "version": "1.0.0",
+  "description": "DIY-Familienkalender für Raspberry Pi + Touchscreen: Kalender (Google/Apple/Outlook), Aufgaben & Routinen, Essensplan, Listen, Fotos, Wetter und Ring-Türklingel.",
+  "type": "module",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node server/index.js",
+    "demo": "RING_DEMO=1 node server/index.js",
+    "ring-login": "node scripts/ring-login.js",
+    "test": "TZ=Europe/Berlin node --test test/*.test.js"
+  },
+  "engines": { "node": ">=20" },
+  "license": "MIT",
+  "dependencies": {
+    "express": "^5.2.1",
+    "hls.js": "^1.6.15",
+    "node-ical": "^0.27.7",
+    "ring-client-api": "^14.3.0"
+  }
+}

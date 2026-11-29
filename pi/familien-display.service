@@ -1,0 +1,17 @@
+[Unit]
+Description=Familien-Display (Kalender, Aufgaben, Ring)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__APP_DIR__
+ExecStart=/usr/bin/env node server/index.js
+Environment=NODE_ENV=production
+Environment=PORT=__PORT__
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
